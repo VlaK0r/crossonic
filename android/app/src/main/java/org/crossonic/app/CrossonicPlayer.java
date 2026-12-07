@@ -9,6 +9,7 @@
 package org.crossonic.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Looper;
 import android.view.Surface;
@@ -50,12 +51,13 @@ import static androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER;
 @OptIn(markerClass = UnstableApi.class)
 public class CrossonicPlayer implements Player {
     private final Player androidPlayer;
+    private final SharedPreferences playerPreferences;
     private final ChangePlayer player;
     private long positionOffsetMs = 0;
 
     private boolean supportsTimeOffset = true;
     private boolean supportsTimeOffsetMs = false;
-    private boolean treatStopAsPause = false;
+    private volatile boolean treatStopAsPause = false;
 
     private boolean loop = false;
 
@@ -67,6 +69,9 @@ public class CrossonicPlayer implements Player {
     private final Set<Listener> listeners = new HashSet<>();
 
     public CrossonicPlayer(Context context) {
+        playerPreferences = context.getApplicationContext().getSharedPreferences(
+                "crossonic_player_settings", Context.MODE_PRIVATE);
+        treatStopAsPause = playerPreferences.getBoolean("treat_stop_as_pause", false);
         androidPlayer = buildAndroidPlayer(context);
         final FlutterPlayer flutterPlayer = buildFlutterPlayer(context);
         player = new ChangePlayer(androidPlayer, flutterPlayer);
@@ -95,6 +100,9 @@ public class CrossonicPlayer implements Player {
                             return;
                         }
                         treatStopAsPause = (Boolean) result;
+                        playerPreferences.edit()
+                                .putBoolean("treat_stop_as_pause", treatStopAsPause)
+                                .apply();
                         CLog.debug("CrossonicPlayer.requestStopAsPauseSetting",
                                 "Restored stopAsPause setting: " + treatStopAsPause, null);
                     }
@@ -217,6 +225,9 @@ public class CrossonicPlayer implements Player {
         }
         if (call.hasArgument("treatStopAsPause")) {
             treatStopAsPause = Boolean.TRUE.equals(call.argument("treatStopAsPause"));
+            playerPreferences.edit()
+                    .putBoolean("treat_stop_as_pause", treatStopAsPause)
+                    .apply();
         }
         CLog.debug("CrossonicPlayer.handleConfigure", "received config: timeOffset: " + supportsTimeOffset + ", timeOffsetMs: " + supportsTimeOffsetMs + ", stopAsPause: " + treatStopAsPause, null);
         result.success(null);
