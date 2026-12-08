@@ -338,6 +338,7 @@ class _AlbumPageState extends State<AlbumPage> {
                 final songIndex = _viewModel.listItems[index].$2!.$2;
                 return SongListItem(
                   song: s,
+                  showUnplayedIndicator: true,
                   disableGoToAlbum: true,
                   showTrackNr: true,
                   fallbackTrackNr: songIndex + 1,
