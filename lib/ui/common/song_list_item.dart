@@ -288,9 +288,10 @@ class SongLeadingWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     Widget leading;
+    final leadingSize = trackNr != null ? 35.0 : 40.0;
     if (trackNr != null) {
       leading = SizedBox.square(
-        dimension: 40,
+        dimension: leadingSize,
         child: Center(
           child: viewModel.playbackStatus == null
               ? Text(
@@ -346,7 +347,7 @@ class SongLeadingWidget extends StatelessWidget {
     if (showUnplayedIndicator) {
       final surfaceColor = Theme.of(context).colorScheme.surface;
       leading = SizedBox.square(
-        dimension: 40,
+        dimension: leadingSize,
         child: Stack(
           fit: StackFit.expand,
           children: [
