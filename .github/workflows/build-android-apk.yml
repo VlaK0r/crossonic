@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "fix/**"
+      - "feature/**"
     paths:
       - ".github/workflows/build-android-apk.yml"
       - ".github/actions/flutter-setup/**"
