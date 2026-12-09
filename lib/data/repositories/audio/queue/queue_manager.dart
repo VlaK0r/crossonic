@@ -582,7 +582,7 @@ class QueueManager extends ChangeNotifier {
     if (songCount == 0) return;
 
     final timestamp = DateFormat("dd.MM HH:mm").format(DateTime.now());
-    final name = "$timestamp $songCount";
+    final name = timestamp;
 
     final archived = await _copyQueue(_defaultQueueId, name);
     await _scheduleQueueSync(archived.id);
