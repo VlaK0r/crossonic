@@ -595,7 +595,7 @@ class QueueManager extends ChangeNotifier {
     final safeTrackTitle =
         trackTitle == null || trackTitle.isEmpty ? "Unknown track" : trackTitle;
     final timestamp = DateFormat(
-      "yyyy-MM-dd HH:mm:ss.SSS",
+      "dd.MM.yy HH:mm",
     ).format(DateTime.now());
     final name = "$timestamp — $safeTrackTitle";
 
