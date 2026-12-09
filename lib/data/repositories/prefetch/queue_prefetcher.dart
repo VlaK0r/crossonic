@@ -532,7 +532,8 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       if (identical(_tasks[id], task)) _tasks.remove(id);
       if (completed) {
         _partial.remove(id);
-      } else if (task.transcodeTag == _currentProfileTag &&
+      } else if (task.cacheDirectory == _dir &&
+          task.transcodeTag == _currentProfileTag &&
           task.canResume &&
           _desiredSongs().any((s) => s.id == id)) {
         // keep the partial file so a future task can resume it instead of
