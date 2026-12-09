@@ -46,6 +46,7 @@ class _PrefetchPageState extends State<PrefetchPage> {
             padding: const EdgeInsets.all(8),
             child: FormBuilder(
               key: _formKey,
+              clearValueOnUnregister: true,
               autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 spacing: 12,
