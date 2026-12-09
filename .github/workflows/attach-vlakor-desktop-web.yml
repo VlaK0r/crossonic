@@ -1,0 +1,98 @@
+name: Attach existing Crossonic VlaKor desktop and web artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: GitHub Actions run ID containing the successful desktop and web builds
+        required: true
+        type: string
+        default: "48289194019"
+      release_tag:
+        description: Existing Crossonic VlaKor GitHub Release tag
+        required: true
+        type: string
+        default: "vlakor-v0.5.3"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach-assets:
+    name: Attach existing packages to the VlaKor release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+
+    steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::source_run_id must be numeric"; exit 1; }
+          [[ "$RELEASE_TAG" =~ ^vlakor-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::release_tag must look like vlakor-v0.5.3"
+            exit 1
+          }
+
+      - name: Download Linux AppImage
+        uses: actions/download-artifact@v8
+        with:
+          name: crossonic-vlakor-linux-appimage
+          path: downloads/linux-appimage
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Download Linux TAR.GZ
+        uses: actions/download-artifact@v8
+        with:
+          name: crossonic-vlakor-linux-tar
+          path: downloads/linux-tar
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Download Windows packages
+        uses: actions/download-artifact@v8
+        with:
+          name: crossonic-vlakor-windows
+          path: downloads/windows
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Download Web package
+        uses: actions/download-artifact@v8
+        with:
+          name: crossonic-vlakor-web
+          path: downloads/web
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Generate checksums and attach files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          find downloads -type f -exec cp {} release-assets/ \;
+          FILE_COUNT="$(find release-assets -maxdepth 1 -type f | wc -l)"
+          if [ "$FILE_COUNT" -lt 6 ]; then
+            echo "::error::Expected at least 6 desktop/web files, found $FILE_COUNT"
+            find downloads -type f -print
+            exit 1
+          fi
+
+          (
+            cd release-assets
+            sha256sum Crossonic-VlaKor-* > "Crossonic-VlaKor-${RELEASE_TAG#vlakor-v}-desktop-SHA256SUMS.txt"
+          )
+
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
