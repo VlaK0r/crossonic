@@ -269,30 +269,30 @@ jobs:
 
           $rcPath = "windows/runner/Runner.rc"
           $rc = Get-Content $rcPath -Raw
-          $replacements = @(
-            @('VALUE "CompanyName", "juho05"', 'VALUE "CompanyName", "VlaKor"'),
-            @('VALUE "FileDescription", "Crossonic"', 'VALUE "FileDescription", "Crossonic VlaKor"'),
-            @('VALUE "InternalName", "Crossonic"', 'VALUE "InternalName", "CrossonicVlaKor"'),
-            @('VALUE "OriginalFilename", "crossonic.exe"', 'VALUE "OriginalFilename", "CrossonicVlaKor.exe"'),
-            @('VALUE "ProductName", "Crossonic"', 'VALUE "ProductName", "Crossonic VlaKor"')
-          )
-          foreach ($pair in $replacements) {
-            if (-not $rc.Contains($pair[0])) { throw "Windows resource marker not found: $($pair[0])" }
-            $rc = $rc.Replace($pair[0], $pair[1])
+          $replacements = [ordered]@{
+            'VALUE "CompanyName", "juho05"' = 'VALUE "CompanyName", "VlaKor"'
+            'VALUE "FileDescription", "Crossonic"' = 'VALUE "FileDescription", "Crossonic VlaKor"'
+            'VALUE "InternalName", "Crossonic"' = 'VALUE "InternalName", "CrossonicVlaKor"'
+            'VALUE "OriginalFilename", "crossonic.exe"' = 'VALUE "OriginalFilename", "CrossonicVlaKor.exe"'
+            'VALUE "ProductName", "Crossonic"' = 'VALUE "ProductName", "Crossonic VlaKor"'
+          }
+          foreach ($old in $replacements.Keys) {
+            if (-not $rc.Contains($old)) { throw "Windows resource marker not found: $old" }
+            $rc = $rc.Replace($old, $replacements[$old])
           }
           Set-Content -Path $rcPath -Value $rc -NoNewline
 
           $pubspecPath = "pubspec.yaml"
           $pubspec = Get-Content $pubspecPath -Raw
-          $replacements = @(
-            @('id: cbe0f7d0-37fc-11f0-a197-6529278abc9e', 'id: f48e2dd9-9db6-46f2-b23e-31a244d42d72'),
-            @('  name: Crossonic', '  name: Crossonic VlaKor'),
-            @('  publisher: juho05', '  publisher: VlaKor'),
-            @('  updates_url: "https://github.com/juho05/crossonic/releases/latest"', '  updates_url: "https://github.com/VlaK0r/crossonic/releases/latest"')
-          )
-          foreach ($pair in $replacements) {
-            if (-not $pubspec.Contains($pair[0])) { throw "Inno Bundle marker not found: $($pair[0])" }
-            $pubspec = $pubspec.Replace($pair[0], $pair[1])
+          $replacements = [ordered]@{
+            'id: cbe0f7d0-37fc-11f0-a197-6529278abc9e' = 'id: f48e2dd9-9db6-46f2-b23e-31a244d42d72'
+            '  name: Crossonic' = '  name: Crossonic VlaKor'
+            '  publisher: juho05' = '  publisher: VlaKor'
+            '  updates_url: "https://github.com/juho05/crossonic/releases/latest"' = '  updates_url: "https://github.com/VlaK0r/crossonic/releases/latest"'
+          }
+          foreach ($old in $replacements.Keys) {
+            if (-not $pubspec.Contains($old)) { throw "Inno Bundle marker not found: $old" }
+            $pubspec = $pubspec.Replace($old, $replacements[$old])
           }
           Set-Content -Path $pubspecPath -Value $pubspec -NoNewline
 
