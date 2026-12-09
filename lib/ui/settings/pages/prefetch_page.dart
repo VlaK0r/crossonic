@@ -89,7 +89,6 @@ class _PrefetchPageState extends State<PrefetchPage> {
                         ),
                       ]),
                     ),
-
                   ],
                   FormBuilderTextField(
                     name: "cacheSizeMb",
