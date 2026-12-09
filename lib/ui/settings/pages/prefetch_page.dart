@@ -57,32 +57,6 @@ class _PrefetchPageState extends State<PrefetchPage> {
                     value: _viewModel.enabled,
                     onChanged: (value) => _viewModel.enabled = value,
                   ),
-                  if (_viewModel.enabled) ...[
-                    FormBuilderTextField(
-                      name: "count",
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: "Number of songs to prefetch",
-                        border: OutlineInputBorder(),
-                      ),
-                      initialValue: _viewModel.count.toString(),
-                      onTapOutside: (event) {
-                        _submitCount();
-                        FocusManager.instance.primaryFocus?.unfocus();
-                      },
-                      onSubmitted: (value) => _submitCount(),
-                      validator: FormBuilderValidators.compose([
-                        FormBuilderValidators.required(),
-                        FormBuilderValidators.integer(),
-                        FormBuilderValidators.min(
-                          _viewModel.minCount,
-                          errorText: "Must be at least ${_viewModel.minCount}",
-                        ),
-                      ]),
-                    ),
-                  ],
                   FormBuilderTextField(
                     name: "cacheSizeMb",
                     autocorrect: false,
@@ -114,6 +88,32 @@ class _PrefetchPageState extends State<PrefetchPage> {
                       ),
                     ]),
                   ),
+                  if (_viewModel.enabled) ...[
+                    FormBuilderTextField(
+                      name: "count",
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: "Number of songs to prefetch",
+                        border: OutlineInputBorder(),
+                      ),
+                      initialValue: _viewModel.count.toString(),
+                      onTapOutside: (event) {
+                        _submitCount();
+                        FocusManager.instance.primaryFocus?.unfocus();
+                      },
+                      onSubmitted: (value) => _submitCount(),
+                      validator: FormBuilderValidators.compose([
+                        FormBuilderValidators.required(),
+                        FormBuilderValidators.integer(),
+                        FormBuilderValidators.min(
+                          _viewModel.minCount,
+                          errorText: "Must be at least ${_viewModel.minCount}",
+                        ),
+                      ]),
+                    ),
+                  ],
                 ],
               ),
             ),
