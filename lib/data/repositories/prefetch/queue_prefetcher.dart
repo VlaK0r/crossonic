@@ -1,11 +1,3 @@
-/*
- * Copyright 2024-2026 Julian Hofmann (+ Crossonic contributors).
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- */
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -98,7 +90,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   List<Song> _prioWindow = [];
   List<Song> _regularWindow = [];
 
-  // song id -> transcode tag of the completed cache file
+  // song id -> selected persistent transcoding variant
   final Map<String, String> _cached = {};
   // song id -> all persistent transcoding variants available on disk
   final Map<String, Set<String>> _cachedVariants = {};
@@ -181,8 +173,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       final parsed = _parseCacheFileName(name);
       if (parsed == null) continue;
       final modified = await entity.lastModified();
-      found
-          .putIfAbsent(parsed.id, () => <String, DateTime>{})[parsed.tag] =
+      found.putIfAbsent(parsed.id, () => <String, DateTime>{})[parsed.tag] =
           modified;
     }
 
@@ -192,9 +183,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       final selectedTag = variants.containsKey(_currentProfileTag)
           ? _currentProfileTag
           : variants.entries
-                .reduce(
-                  (a, b) => a.value.isAfter(b.value) ? a : b,
-                )
+                .reduce((a, b) => a.value.isAfter(b.value) ? a : b)
                 .key;
       _cached[entry.key] = selectedTag;
     }
@@ -210,14 +199,10 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       "${_format ?? 'default'}-${_maxBitRate ?? 0}";
 
   ({String id, String tag})? _parseCacheFileName(String name) {
-    final match = RegExp(
-      r"^(.*)-(default|raw|mp3|opus|vorbis)-(\d+)$",
-    ).firstMatch(name);
+    final match = RegExp(r"^(.*)-(default|raw|mp3|opus|vorbis)-(\d+)$")
+        .firstMatch(name);
     if (match == null || match.group(1)!.isEmpty) return null;
-    return (
-      id: match.group(1)!,
-      tag: "${match.group(2)}-${match.group(3)}",
-    );
+    return (id: match.group(1)!, tag: "${match.group(2)}-${match.group(3)}");
   }
 
   bool get _canDownload => _downloadBlockedReason == null;
@@ -369,7 +354,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       "prefetch window updated: prio=${priority.length} regular=${regular.length} "
       "(count=$count)",
     );
-    unawaited(_enforceCacheLimit());
     _scheduleReconcile();
   }
 
@@ -533,7 +517,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
             if (task.cacheDirectory != _dir) break;
             _cached[id] = task.transcodeTag;
             _cachedVariants.putIfAbsent(id, () => <String>{})
-              ..add(task.transcodeTag);
+                .add(task.transcodeTag);
             completed = true;
             Log.debug(
               "prefetch completed $id (${task.transcodeTag}, "
@@ -581,14 +565,8 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       } else {
         _partial.remove(id);
         await _deleteFile(
-          path.join(
-            task.cacheDirectory,
-            "$id-${task.transcodeTag}.part",
-          ),
+          path.join(task.cacheDirectory, "$id-${task.transcodeTag}.part"),
         );
-      }
-      if (task.cacheDirectory == _dir) {
-        await _enforceCacheLimit();
       }
       _scheduleReconcile();
     }
@@ -597,10 +575,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   Future<bool> _attemptDownload(_PrefetchTask task) async {
     final id = task.song.id;
     final partFile = File(
-      path.join(
-        task.cacheDirectory,
-        "$id-${task.transcodeTag}.part",
-      ),
+      path.join(task.cacheDirectory, "$id-${task.transcodeTag}.part"),
     );
 
     int received = 0;
@@ -899,3 +874,10 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     super.dispose();
   }
 }
+/*
+ * Copyright 2024-2026 Julian Hofmann (+ Crossonic contributors).
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
