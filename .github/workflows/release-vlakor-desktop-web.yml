@@ -448,7 +448,7 @@ jobs:
           test "$(find release-assets -maxdepth 1 -type f | wc -l)" -ge 6
           (
             cd release-assets
-            sha256sum Crossonic-VlaKor-* > "Crossonic-VlaKor-${RELEASE_TAG#vlakor-v}-SHA256SUMS.txt"
+            sha256sum Crossonic-VlaKor-* > "Crossonic-VlaKor-${RELEASE_TAG#vlakor-v}-desktop-SHA256SUMS.txt"
           )
 
           FOUND=0
