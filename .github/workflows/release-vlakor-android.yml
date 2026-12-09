@@ -4,16 +4,24 @@ on:
   push:
     tags:
       - "vlakor-v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing Crossonic VlaKor release tag to build Android APKs for
+        required: true
+        type: string
+        default: vlakor-v0.5.3
 
 permissions:
   contents: write
 
 concurrency:
-  group: crossonic-vlakor-release-${{ github.ref }}
+  group: crossonic-vlakor-release-${{ github.event.inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
   FLUTTER_VERSION: "3.47.9"
+  RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
 
 jobs:
   build-android:
@@ -22,8 +30,10 @@ jobs:
     timeout-minutes: 40
 
     steps:
-      - name: Checkout
+      - name: Checkout release source
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.release_tag || github.ref }}
 
       - name: Check release tag and app version
         id: version
@@ -32,7 +42,7 @@ jobs:
           set -euo pipefail
           APP_VERSION=$(sed -nE 's/^version: ([0-9.]+)\+([0-9]+)$/\1/p' pubspec.yaml)
           VERSION_CODE=$(sed -nE 's/^version: [0-9.]+\+([0-9]+)$/\1/p' pubspec.yaml)
-          TAG_VERSION="${GITHUB_REF_NAME#vlakor-v}"
+          TAG_VERSION="${RELEASE_TAG#vlakor-v}"
 
           if [ -z "$APP_VERSION" ] || [ -z "$VERSION_CODE" ]; then
             echo "::error::Could not read version from pubspec.yaml"
@@ -115,6 +125,33 @@ jobs:
           storeFile=vlakor-release.jks
           EOF
 
+      - name: Validate keystore and signing passwords
+        env:
+          VLAKOR_ANDROID_STORE_PASSWORD: ${{ secrets.VLAKOR_ANDROID_STORE_PASSWORD }}
+          VLAKOR_ANDROID_KEY_ALIAS: ${{ secrets.VLAKOR_ANDROID_KEY_ALIAS }}
+          VLAKOR_ANDROID_KEY_PASSWORD: ${{ secrets.VLAKOR_ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="android/app/vlakor-release.jks"
+
+          keytool -list -storetype JKS -keystore "$KEYSTORE" \
+            -storepass "$VLAKOR_ANDROID_STORE_PASSWORD" \
+            -alias "$VLAKOR_ANDROID_KEY_ALIAS" >/dev/null
+
+          TEMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+          printf 'VlaKor signing preflight\n' > "$TEMP_DIR/check.txt"
+          jar cf "$TEMP_DIR/check.jar" -C "$TEMP_DIR" check.txt
+
+          jarsigner -keystore "$KEYSTORE" -storetype JKS \
+            -storepass "$VLAKOR_ANDROID_STORE_PASSWORD" \
+            -keypass "$VLAKOR_ANDROID_KEY_PASSWORD" \
+            -signedjar "$TEMP_DIR/check-signed.jar" \
+            "$TEMP_DIR/check.jar" "$VLAKOR_ANDROID_KEY_ALIAS"
+          jarsigner -verify "$TEMP_DIR/check-signed.jar" >/dev/null
+          echo "Keystore, alias and both passwords validated."
+
       - name: Build release APKs
         run: flutter build apk --release --split-per-abi
 
@@ -142,13 +179,13 @@ jobs:
 
           (
             cd dist
-            sha256sum Crossonic-VlaKor-*.apk > "Crossonic-VlaKor-$VERSION-SHA256SUMS.txt"
+            sha256sum Crossonic-VlaKor-*.apk > "Crossonic-VlaKor-$VERSION-android-SHA256SUMS.txt"
           )
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
           name: Crossonic VlaKor v${{ steps.version.outputs.version }}
           body: |
             Separate Android build of Crossonic maintained by VlaKor.
