@@ -206,8 +206,14 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       return null;
     }
     // File modification time doubles as the persistent LRU access timestamp.
-    unawaited(file.setLastModified(DateTime.now()).catchError((_) {}));
+    unawaited(_touchCacheFile(file));
     return path;
+  }
+
+  Future<void> _touchCacheFile(File file) async {
+    try {
+      await file.setLastModified(DateTime.now());
+    } catch (_) {}
   }
 
   void enable() {
