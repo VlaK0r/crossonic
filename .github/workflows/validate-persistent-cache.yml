@@ -1,0 +1,51 @@
+name: Validate persistent cache
+
+on:
+  push:
+    branches:
+      - feature/persistent-unified-cache
+    paths:
+      - "lib/**"
+      - "test/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/validate-persistent-cache.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: persistent-cache-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.47.9"
+
+jobs:
+  validate:
+    name: Analyze and test Android build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter and generate code
+        uses: ./.github/actions/flutter-setup
+
+      - name: Check formatting
+        run: |
+          dart format --output=none --set-exit-if-changed \
+            lib/data/repositories/settings/prefetch.dart \
+            lib/data/repositories/prefetch/queue_prefetcher.dart \
+            lib/ui/settings/pages/prefetch_viewmodel.dart \
+            lib/ui/settings/pages/prefetch_page.dart
+
+      - name: Analyze
+        run: flutter analyze --no-pub
+
+      - name: Run tests
+        run: flutter test --no-pub
+
+      - name: Build Android APK
+        run: flutter build apk --debug --target-platform android-arm64
