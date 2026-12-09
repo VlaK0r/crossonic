@@ -60,7 +60,7 @@ void main() {
           .map((field) => field.controller.text)
           .toList();
 
-      expect(inputValues, ['5', '2048']);
+      expect(inputValues, ['2048', '5']);
     },
   );
 }
