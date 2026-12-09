@@ -1,19 +1,14 @@
-/*
- * Copyright 2024-2026 Julian Hofmann (+ Crossonic contributors).
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- */
-
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:crypto/crypto.dart';
 import 'package:crossonic/data/repositories/audio/players/local_song_source.dart';
 import 'package:crossonic/data/repositories/audio/queue/queue_manager.dart';
 import 'package:crossonic/data/repositories/auth/auth_repository.dart';
+import 'package:crossonic/data/repositories/auth/auth_state.dart';
 import 'package:crossonic/data/repositories/logger/log.dart';
 import 'package:crossonic/data/repositories/playlist/song_downloader.dart';
 import 'package:crossonic/data/repositories/settings/prefetch.dart';
@@ -38,13 +33,18 @@ class _PrefetchException implements Exception {
 class _PrefetchTask {
   final Song song;
   final String transcodeTag;
+  final String cacheDirectory;
 
   bool canceled = false;
   int received = 0;
   bool canResume = false;
   void Function()? abort;
 
-  _PrefetchTask({required this.song, required this.transcodeTag});
+  _PrefetchTask({
+    required this.song,
+    required this.transcodeTag,
+    required this.cacheDirectory,
+  });
 }
 
 class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
@@ -79,10 +79,10 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       _currentDownloadSongId.stream;
 
   String? _dir;
+  String? _cacheAccountKey;
 
   bool _throttled = false;
   bool _enabledByPlayer = true;
-  bool _wasEnabledInSettings = false;
 
   String? _format;
   int? _maxBitRate;
@@ -90,8 +90,10 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   List<Song> _prioWindow = [];
   List<Song> _regularWindow = [];
 
-  // song id -> transcode tag of the completed cache file
+  // song id -> selected persistent transcoding variant
   final Map<String, String> _cached = {};
+  // song id -> all persistent transcoding variants available on disk
+  final Map<String, Set<String>> _cachedVariants = {};
 
   // song id -> in-flight download task
   final Map<String, _PrefetchTask> _tasks = {};
@@ -109,7 +111,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     required this._settings,
     required this._transcoding,
   }) {
-    _wasEnabledInSettings = _settings.enabled;
     _queue.addListener(_scheduleWindowUpdate);
     _settings.addListener(_onSettingsChanged);
     _transcoding.addListener(_updateTranscoding);
@@ -118,16 +119,96 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
 
   Future<void> init() async {
     if (kIsWeb) return;
-    final appCacheDir = await getApplicationCacheDirectory();
-    _dir = path.join(appCacheDir.path, "prefetch");
-    await Directory(_dir!).create(recursive: true);
-    await clear();
+    await _initializeCacheDirectory();
     await _updateTranscoding();
+    await _scanCache();
     _scheduleWindowUpdate();
+  }
+
+  Future<void> _initializeCacheDirectory() async {
+    if (!_auth.isAuthenticated) return;
+    final auth = _auth.con.auth as AuthState;
+    final accountKey = sha256
+        .convert(
+          utf8.encode("${_auth.con.baseUri.toString()}|${auth.username}"),
+        )
+        .toString();
+    if (_cacheAccountKey == accountKey && _dir != null) return;
+
+    _cancelAllTasks();
+    _cached.clear();
+    _cachedVariants.clear();
+    _partial.clear();
+    _cacheAccountKey = accountKey;
+    final supportDir = await getApplicationSupportDirectory();
+    _dir = path.join(supportDir.path, "track_cache", accountKey);
+    await Directory(_dir!).create(recursive: true);
+    Log.debug("persistent track cache initialized for account $accountKey");
+  }
+
+  Future<void> _scanCache() async {
+    if (kIsWeb || _dir == null) return;
+    _cached.clear();
+    _cachedVariants.clear();
+    final directory = Directory(_dir!);
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+      return;
+    }
+
+    final found = <String, Map<String, DateTime>>{};
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = path.basename(entity.path);
+      if (name.endsWith(".part")) {
+        // Keep partial files belonging to active tasks; stale partials from a
+        // previous process cannot be resumed safely and are removed.
+        final partialName = name.substring(0, name.length - ".part".length);
+        final parsedPartial = _parseCacheFileName(partialName);
+        final belongsToActiveTask =
+            parsedPartial != null && _tasks.containsKey(parsedPartial.id);
+        if (!belongsToActiveTask) await _deleteFile(entity.path);
+        continue;
+      }
+      final parsed = _parseCacheFileName(name);
+      if (parsed == null) continue;
+      DateTime modified;
+      try {
+        modified = await entity.lastModified();
+      } catch (_) {
+        continue;
+      }
+      found.putIfAbsent(parsed.id, () => <String, DateTime>{})[parsed.tag] =
+          modified;
+    }
+
+    for (final entry in found.entries) {
+      final variants = entry.value;
+      _cachedVariants[entry.key] = variants.keys.toSet();
+      final selectedTag = variants.containsKey(_currentProfileTag)
+          ? _currentProfileTag
+          : variants.entries
+                .reduce((a, b) => a.value.isAfter(b.value) ? a : b)
+                .key;
+      _cached[entry.key] = selectedTag;
+    }
+    Log.debug(
+      "persistent track cache restored: ${_cached.length} track(s), "
+      "profile=$_currentProfileTag",
+    );
+    await _enforceCacheLimit();
+    notifyListeners();
   }
 
   String get _currentProfileTag =>
       "${_format ?? 'default'}-${_maxBitRate ?? 0}";
+
+  ({String id, String tag})? _parseCacheFileName(String name) {
+    final match = RegExp(r"^(.*)-(default|raw|mp3|opus|vorbis)-(\d+)$")
+        .firstMatch(name);
+    if (match == null || match.group(1)!.isEmpty) return null;
+    return (id: match.group(1)!, tag: "${match.group(2)}-${match.group(3)}");
+  }
 
   bool get _canDownload => _downloadBlockedReason == null;
 
@@ -142,18 +223,39 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   }
 
   @override
-  bool isDownloaded(String id) => !kIsWeb && _cached[id] == _currentProfileTag;
+  bool isDownloaded(String id) => !kIsWeb && _cached.containsKey(id);
 
   @override
   String? getPath(String id) {
     if (kIsWeb || _dir == null) return null;
-    if (_cached[id] != _currentProfileTag) return null;
-    final path = _finalPath(id, _currentProfileTag);
-    if (!File(path).existsSync()) {
+    final tag = _cached[id];
+    if (tag == null) return null;
+    final filePath = _finalPath(id, tag);
+    final file = File(filePath);
+    if (!file.existsSync()) {
+      final variants = _cachedVariants[id] ?? <String>{};
+      variants.remove(tag);
+      for (final variant in variants) {
+        final alternativePath = _finalPath(id, variant);
+        final alternativeFile = File(alternativePath);
+        if (!alternativeFile.existsSync()) continue;
+        _cached[id] = variant;
+        unawaited(_touchCacheFile(alternativeFile));
+        return alternativePath;
+      }
       _cached.remove(id);
+      _cachedVariants.remove(id);
       return null;
     }
-    return path;
+    // File modification time doubles as the persistent LRU access timestamp.
+    unawaited(_touchCacheFile(file));
+    return filePath;
+  }
+
+  Future<void> _touchCacheFile(File file) async {
+    try {
+      await file.setLastModified(DateTime.now());
+    } catch (_) {}
   }
 
   void enable() {
@@ -184,13 +286,13 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   }
 
   void _onSettingsChanged() {
-    if (_wasEnabledInSettings && !_settings.enabled) {
-      Log.debug("prefetch disabled in settings, clearing cache");
-      _wasEnabledInSettings = false;
-      clear();
-      return;
+    if (!_settings.enabled) {
+      // Disabling prefetching must not delete the persistent playback cache.
+      _cancelAllTasks();
+      unawaited(_enforceCacheLimit());
+    } else {
+      unawaited(_scanCache());
     }
-    _wasEnabledInSettings = _settings.enabled;
     _scheduleWindowUpdate();
     _scheduleReconcile();
   }
@@ -198,14 +300,26 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   void _onAuthChanged() {
     if (_auth.isAuthenticated) {
       Log.trace("prefetch auth changed: authenticated");
-      _updateTranscoding();
-      _scheduleWindowUpdate();
+      unawaited(_restoreAuthenticatedCache());
     } else {
-      Log.debug("prefetch auth changed: logged out, clearing cache");
+      Log.debug("prefetch auth changed: logged out");
       _prioWindow = [];
       _regularWindow = [];
-      clear();
+      _cancelAllTasks();
+      _cached.clear();
+      _cachedVariants.clear();
+      _partial.clear();
+      _dir = null;
+      _cacheAccountKey = null;
+      notifyListeners();
     }
+  }
+
+  Future<void> _restoreAuthenticatedCache() async {
+    await _initializeCacheDirectory();
+    await _updateTranscoding();
+    await _scanCache();
+    _scheduleWindowUpdate();
   }
 
   Future<void> _updateTranscoding() async {
@@ -216,6 +330,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     _format = format;
     _maxBitRate = maxBitRate;
     Log.debug("prefetch transcoding profile changed to $_currentProfileTag");
+    if (_dir != null) await _scanCache();
     notifyListeners();
     _scheduleReconcile();
   }
@@ -268,6 +383,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     for (final id in _cached.keys.toList()) {
       if (id == currentId) continue;
       _cached.remove(id);
+      _cachedVariants.remove(id);
       _songRemovedFromCacheController.add(id);
     }
     _partial.clear();
@@ -275,10 +391,11 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     if (_dir != null) {
       try {
         await for (final entry in Directory(_dir!).list()) {
-          if (currentId != null &&
-              path.basename(entry.path).startsWith("$currentId-")) {
-            continue;
-          }
+          final name = path.basename(entry.path);
+          final cacheName =
+              name.endsWith(".part") ? name.substring(0, name.length - 5) : name;
+          final parsed = _parseCacheFileName(cacheName);
+          if (currentId != null && parsed?.id == currentId) continue;
           try {
             await entry.delete(recursive: true);
           } catch (_) {}
@@ -328,13 +445,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       }
     }
 
-    for (final id in _cached.keys.toList()) {
-      if (id == _queue.current.value?.id) continue;
-      if (!desiredIds.contains(id) || _cached[id] != activeTag) {
-        _evictCached(id);
-      }
-    }
-
     for (final id in _partial.keys.toList()) {
       if (_tasks.containsKey(id)) continue;
       if (!desiredIds.contains(id) || _partial[id] != activeTag) {
@@ -346,7 +456,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       if (_tasks.isNotEmpty) break;
       final id = song.id;
       if (_songDownloader.isDownloaded(id)) continue;
-      if (_cached[id] == activeTag) continue;
+      if (_cached.containsKey(id)) continue;
       if (_tasks.containsKey(id)) continue;
       _startTask(song, activeTag);
     }
@@ -374,7 +484,11 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   }
 
   void _startTask(Song song, String transcodeTag) {
-    final task = _PrefetchTask(song: song, transcodeTag: transcodeTag);
+    final task = _PrefetchTask(
+      song: song,
+      transcodeTag: transcodeTag,
+      cacheDirectory: _dir!,
+    );
     if (_partial[song.id] == transcodeTag) {
       task.canResume = true;
     }
@@ -416,13 +530,19 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
 
         try {
           if (await _attemptDownload(task)) {
+            if (task.cacheDirectory != _dir) break;
             _cached[id] = task.transcodeTag;
+            _cachedVariants.putIfAbsent(id, () => <String>{})
+                .add(task.transcodeTag);
             completed = true;
             Log.debug(
               "prefetch completed $id (${task.transcodeTag}, "
               "${task.received} bytes, ${attempt + 1} attempt(s))",
             );
-            _songCachedController.add(task.song);
+            await _enforceCacheLimit();
+            if (_cached[id] == task.transcodeTag) {
+              _songCachedController.add(task.song);
+            }
             notifyListeners();
             break;
           }
@@ -448,7 +568,8 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       if (identical(_tasks[id], task)) _tasks.remove(id);
       if (completed) {
         _partial.remove(id);
-      } else if (task.transcodeTag == _currentProfileTag &&
+      } else if (task.cacheDirectory == _dir &&
+          task.transcodeTag == _currentProfileTag &&
           task.canResume &&
           _desiredSongs().any((s) => s.id == id)) {
         // keep the partial file so a future task can resume it instead of
@@ -459,7 +580,9 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
         );
       } else {
         _partial.remove(id);
-        await _deleteFile(_partPath(id, task.transcodeTag));
+        await _deleteFile(
+          path.join(task.cacheDirectory, "$id-${task.transcodeTag}.part"),
+        );
       }
       _scheduleReconcile();
     }
@@ -467,7 +590,9 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
 
   Future<bool> _attemptDownload(_PrefetchTask task) async {
     final id = task.song.id;
-    final partFile = File(_partPath(id, task.transcodeTag));
+    final partFile = File(
+      path.join(task.cacheDirectory, "$id-${task.transcodeTag}.part"),
+    );
 
     int received = 0;
     bool append = false;
@@ -601,7 +726,9 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
         );
       }
 
-      await partFile.rename(_finalPath(id, task.transcodeTag));
+      await partFile.rename(
+        path.join(task.cacheDirectory, "$id-${task.transcodeTag}"),
+      );
       return true;
     } finally {
       _currentDownloadSongId.add(null);
@@ -688,27 +815,66 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     } catch (_) {}
   }
 
-  void _evictCached(String id) {
-    if (id == _queue.current.value?.id) return;
-    if (_cached.remove(id) == null) return;
-    Log.trace("prefetch evict cached $id");
-    _deleteCachedFiles(id);
-    _songRemovedFromCacheController.add(id);
-    notifyListeners();
-  }
-
-  Future<void> _deleteCachedFiles(String id) async {
+  Future<void> _enforceCacheLimit() async {
     if (_dir == null) return;
-    try {
-      await for (final f in Directory(_dir!).list()) {
-        final name = path.basename(f.path);
-        if (name == id || name.startsWith("$id-")) {
-          try {
-            await f.delete();
-          } catch (_) {}
+    final directory = Directory(_dir!);
+    if (!await directory.exists()) return;
+
+    final files = <({File file, DateTime modified})>[];
+    var totalBytes = 0;
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      try {
+        totalBytes += await entity.length();
+        files.add((file: entity, modified: await entity.lastModified()));
+      } catch (_) {}
+    }
+
+    final maxBytes = _settings.cacheSizeMb * 1024 * 1024;
+    if (totalBytes <= maxBytes) return;
+
+    files.sort((a, b) => a.modified.compareTo(b.modified));
+    final protectedIds = <String>{
+      if (_queue.current.value?.id != null) _queue.current.value!.id,
+      ..._tasks.keys,
+    };
+    for (final entry in files) {
+      if (totalBytes <= maxBytes) break;
+      final file = entry.file;
+      final name = path.basename(file.path);
+      final cacheName =
+          name.endsWith(".part") ? name.substring(0, name.length - 5) : name;
+      final parsed = _parseCacheFileName(cacheName);
+      if (parsed != null && protectedIds.contains(parsed.id)) continue;
+
+      int size;
+      try {
+        size = await file.length();
+        await file.delete();
+      } catch (_) {
+        continue;
+      }
+      totalBytes -= size;
+      if (parsed != null) {
+        final variants = _cachedVariants[parsed.id];
+        variants?.remove(parsed.tag);
+        if (_cached[parsed.id] == parsed.tag) {
+          if (variants != null && variants.isNotEmpty) {
+            _cached[parsed.id] = variants.contains(_currentProfileTag)
+                ? _currentProfileTag
+                : variants.first;
+          } else {
+            _cached.remove(parsed.id);
+            _cachedVariants.remove(parsed.id);
+          }
+          _songRemovedFromCacheController.add(parsed.id);
+        } else if (variants != null && variants.isEmpty) {
+          _cachedVariants.remove(parsed.id);
         }
       }
-    } catch (_) {}
+      Log.trace("persistent cache evicted $name ($size bytes)");
+    }
+    notifyListeners();
   }
 
   @override

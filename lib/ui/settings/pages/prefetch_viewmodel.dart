@@ -21,13 +21,32 @@ class PrefetchViewModel extends ChangeNotifier {
 
   int get count => _count;
 
+  int _cacheSizeMb;
+
+  int get cacheSizeMb => _cacheSizeMb;
+
+  int get minCacheSizeMb => PrefetchSettings.cacheSizeMbMin;
+
+  int get maxCacheSizeMb => PrefetchSettings.cacheSizeMbMax;
+
   int get minCount => PrefetchSettings.countMin;
 
   PrefetchViewModel({required SettingsRepository settings})
     : _settings = settings,
       _enabled = settings.prefetch.enabled,
-      _count = settings.prefetch.count {
+      _count = settings.prefetch.count,
+      _cacheSizeMb = settings.prefetch.cacheSizeMb {
     _settings.prefetch.addListener(_onSettingsChanged);
+
+    // Repair the legacy value if the cache-size default was copied into the
+    // track-count setting before the settings migration ran.
+    // The cache-size default was accidentally written to the track-count
+    // preference in an earlier UI regression. Repair it independently of the
+    // current cache-size value so users who changed the cache limit are fixed
+    // as well.
+    if (_count == PrefetchSettings.cacheSizeMbDefault) {
+      _settings.prefetch.count = PrefetchSettings.countDefault;
+    }
   }
 
   set enabled(bool value) {
@@ -42,9 +61,14 @@ class PrefetchViewModel extends ChangeNotifier {
     _settings.prefetch.count = value;
   }
 
+  set cacheSizeMb(int value) {
+    _settings.prefetch.cacheSizeMb = value;
+  }
+
   void _onSettingsChanged() {
     _enabled = _settings.prefetch.enabled;
     _count = _settings.prefetch.count;
+    _cacheSizeMb = _settings.prefetch.cacheSizeMb;
     notifyListeners();
   }
 
