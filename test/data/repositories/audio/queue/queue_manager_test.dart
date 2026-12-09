@@ -95,7 +95,7 @@ void main() {
 
     expect(
       archived.name,
-      matches(RegExp(r'^\d{2}\.\d{2} \d{2}:\d{2} 2
+      matches(RegExp(r'^\d{2}\.\d{2} \d{2}:\d{2} 2$')),
     );
     expect(archived.songCount, 2);
     expect(archived.currentIndex, 1);
@@ -126,8 +126,9 @@ void main() {
     final archived = queues.singleWhere(
       (item) => !item.isDefault && item.id != saved.id,
     );
-    expect(archived.name, matches(RegExp(r'^\d{2}\.\d{2} \d{2}:\d{2} 2
-
+    expect(archived.name, matches(RegExp(r'^\d{2}\.\d{2} \d{2}:\d{2} 2$')));
+    expect(archived.songCount, 2);
+    expect(queues.any((item) => item.id == saved.id), isTrue);
     await queue.switchQueue(saved.id, refreshFromServer: false);
     expect((await queue.getRegularSongs()).map((song) => song.id), [
       'song-a',
