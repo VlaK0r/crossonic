@@ -64,6 +64,17 @@ void main() {
       expect(prefetch.count, 12);
       expect(keyValue.values['prefetch.count'], 12);
     });
+
+    test('repairs invalid track count even when cache size was customized', () async {
+      keyValue.values['prefetch.count'] = 2048;
+      keyValue.values['prefetch.cache_size_mb'] = 4096;
+
+      await prefetch.load();
+
+      expect(prefetch.count, PrefetchSettings.countDefault);
+      expect(keyValue.values['prefetch.count'], PrefetchSettings.countDefault);
+      expect(prefetch.cacheSizeMb, 4096);
+    });
   });
 
   group('constructor', () {
