@@ -530,6 +530,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
         _partial.remove(id);
         await _deleteFile(_partPath(id, task.transcodeTag));
       }
+      await _enforceCacheLimit();
       _scheduleReconcile();
     }
   }
