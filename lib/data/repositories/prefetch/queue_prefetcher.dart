@@ -86,7 +86,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
 
   bool _throttled = false;
   bool _enabledByPlayer = true;
-  bool _wasEnabledInSettings = false;
 
   String? _format;
   int? _maxBitRate;
@@ -113,7 +112,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     required this._settings,
     required this._transcoding,
   }) {
-    _wasEnabledInSettings = _settings.enabled;
     _queue.addListener(_scheduleWindowUpdate);
     _settings.addListener(_onSettingsChanged);
     _transcoding.addListener(_updateTranscoding);
@@ -801,29 +799,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       Log.trace("persistent cache evicted $name ($size bytes)");
     }
     notifyListeners();
-  }
-
-  void _evictCached(String id) {
-    if (id == _queue.current.value?.id) return;
-    if (_cached.remove(id) == null) return;
-    Log.trace("prefetch evict cached $id");
-    _deleteCachedFiles(id);
-    _songRemovedFromCacheController.add(id);
-    notifyListeners();
-  }
-
-  Future<void> _deleteCachedFiles(String id) async {
-    if (_dir == null) return;
-    try {
-      await for (final f in Directory(_dir!).list()) {
-        final name = path.basename(f.path);
-        if (name == id || name.startsWith("$id-")) {
-          try {
-            await f.delete();
-          } catch (_) {}
-        }
-      }
-    } catch (_) {}
   }
 
   @override
