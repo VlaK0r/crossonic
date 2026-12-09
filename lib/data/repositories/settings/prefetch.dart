@@ -15,9 +15,13 @@ import 'package:flutter/foundation.dart';
 class PrefetchSettings extends ChangeNotifier {
   static const String _enabledKey = "prefetch.enabled";
   static const String _countKey = "prefetch.count";
+  static const String _cacheSizeKey = "prefetch.cache_size_mb";
 
   static const int countMin = 2;
   static const int _countDefault = 5;
+  static const int cacheSizeMbDefault = 2048;
+  static const int cacheSizeMbMin = 64;
+  static const int cacheSizeMbMax = 16384;
 
   final KeyValueRepository _repo;
 
@@ -29,6 +33,10 @@ class PrefetchSettings extends ChangeNotifier {
 
   int get count => _count;
 
+  int _cacheSizeMb = cacheSizeMbDefault;
+
+  int get cacheSizeMb => _cacheSizeMb;
+
   PrefetchSettings({required KeyValueRepository keyValueRepository})
     : _repo = keyValueRepository;
 
@@ -36,6 +44,8 @@ class PrefetchSettings extends ChangeNotifier {
     Log.trace("loading prefetch settings");
     _enabled = await _repo.loadBool(_enabledKey) ?? false;
     _count = max(countMin, await _repo.loadInt(_countKey) ?? _countDefault);
+    _cacheSizeMb = (await _repo.loadInt(_cacheSizeKey) ?? cacheSizeMbDefault)
+        .clamp(cacheSizeMbMin, cacheSizeMbMax);
     notifyListeners();
   }
 
@@ -56,12 +66,23 @@ class PrefetchSettings extends ChangeNotifier {
     _repo.store(_countKey, count);
   }
 
+  set cacheSizeMb(int value) {
+    value = value.clamp(cacheSizeMbMin, cacheSizeMbMax);
+    if (_cacheSizeMb == value) return;
+    Log.debug("prefetch cache size: $value MB");
+    _cacheSizeMb = value;
+    notifyListeners();
+    _repo.store(_cacheSizeKey, value);
+  }
+
   void reset() {
     Log.debug("resetting prefetching settings");
     _count = _countDefault;
+    _cacheSizeMb = cacheSizeMbDefault;
     _enabled = false;
     notifyListeners();
     _repo.remove(_enabledKey);
     _repo.remove(_countKey);
+    _repo.remove(_cacheSizeKey);
   }
 }
