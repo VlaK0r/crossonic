@@ -1,0 +1,107 @@
+name: Build Linux and Web client packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.47.9"
+
+jobs:
+  web:
+    name: Build Web WASM package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter and generate code
+        uses: ./.github/actions/flutter-setup
+
+      - name: Build Web (WASM)
+        run: flutter build web --wasm --release
+
+      - name: Create Web archive
+        run: |
+          cd build/web
+          zip -qr "$GITHUB_WORKSPACE/Crossonic-web-wasm.zip" .
+
+      - name: Upload Web package
+        uses: actions/upload-artifact@v7
+        with:
+          name: crossonic-web-wasm
+          path: Crossonic-web-wasm.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  linux_appimage:
+    name: Build Linux x86_64 AppImage
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Get application version
+        id: version
+        run: |
+          VERSION=$(sed -n 's/^version: \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' pubspec.yaml)
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Restore libmpv from cache
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: libmpv
+          key: libmpv-linux-x86-64-ubuntu-22.04-${{ hashFiles('scripts/libmpv/build.sh', 'scripts/libmpv/apt-packages.txt') }}
+
+      - name: Install dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          xargs sudo apt-get install -y < scripts/libmpv/apt-packages.txt
+
+      - name: Build libmpv
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/libmpv/build.sh libmpv
+
+      - name: Install AppImage dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get remove -y 'libunwind-*' || true
+          sudo apt-get install -y clang cmake libgtk-3-dev ninja-build appstream desktop-file-utils zsync
+
+      - name: Set up Flutter and generate code
+        uses: ./.github/actions/flutter-setup
+
+      - name: Compile Linux release
+        run: flutter build linux --release
+
+      - name: Build AppImage
+        run: |
+          scripts/appimage/build.sh "${{ steps.version.outputs.version }}" libmpv \
+            "gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|Crossonic-*-linux-x86-64.AppImage.zsync"
+
+      - name: Check AppImage dependencies
+        run: scripts/appimage/check-deps.sh "Crossonic-${{ steps.version.outputs.version }}-linux-x86-64.AppImage"
+
+      - name: Upload Linux AppImage
+        uses: actions/upload-artifact@v7
+        with:
+          name: crossonic-linux-x86-64-appimage
+          path: |
+            Crossonic-${{ steps.version.outputs.version }}-linux-x86-64.AppImage
+            Crossonic-${{ steps.version.outputs.version }}-linux-x86-64.AppImage.zsync
+          if-no-files-found: error
+          retention-days: 14
