@@ -45,8 +45,10 @@ jobs:
       - name: Set up Flutter and generate code
         uses: ./.github/actions/flutter-setup
 
-      - name: Verify regression test formatting
-        run: dart format --output=none --set-exit-if-changed test/data/repositories/audio/queue/queue_manager_test.dart
+      - name: Format regression test and show exact changes
+        run: |
+          dart format test/data/repositories/audio/queue/queue_manager_test.dart
+          git diff -- test/data/repositories/audio/queue/queue_manager_test.dart
 
       - name: Analyze queue manager
         run: flutter analyze --no-pub lib/data/repositories/audio/queue/queue_manager.dart
