@@ -19,7 +19,6 @@ import 'package:crossonic/data/services/database/database.dart';
 import 'package:crossonic/data/services/opensubsonic/models/queue_sync_model.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:uuid/uuid.dart';
 
