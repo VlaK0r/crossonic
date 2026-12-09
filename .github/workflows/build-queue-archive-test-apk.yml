@@ -1,0 +1,83 @@
+name: Build Crossonic VlaKor Queue Archive Test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/auto-archive-default-queue
+    paths:
+      - ".github/workflows/build-queue-archive-test-apk.yml"
+      - ".github/actions/flutter-setup/**"
+      - "android/**"
+      - "lib/**"
+      - "test/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - "build.yaml"
+      - "dependency_overrides/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: queue-archive-test-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.47.9"
+
+jobs:
+  build:
+    name: Build side-by-side queue archive test APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Flutter and generate code
+        uses: ./.github/actions/flutter-setup
+
+      - name: Configure a separate VlaKor queue archive test application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/app/build.gradle")
+          source = path.read_text()
+
+          replacements = {
+              'applicationId "org.crossonic.app"':
+                  'applicationId "org.vlakor.crossonic.queuearchivetest"',
+              'resValue "string", "app_name", "Crossonic"':
+                  'resValue "string", "app_name", "Crossonic VlaKor Queue Archive Test"',
+              '"org.crossonic.app.covers"':
+                  '"org.vlakor.crossonic.queuearchivetest.covers"',
+          }
+
+          for old, new in replacements.items():
+              count = source.count(old)
+              if count == 0:
+                  raise SystemExit(f"Expected Gradle setting not found: {old}")
+              source = source.replace(old, new)
+
+          path.write_text(source)
+          PY
+
+      - name: Build ARM64 release APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Upload queue archive test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: crossonic-vlakor-queue-archive-test-arm64
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -19,6 +19,7 @@ import 'package:crossonic/data/services/database/database.dart';
 import 'package:crossonic/data/services/opensubsonic/models/queue_sync_model.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:uuid/uuid.dart';
 
@@ -438,7 +439,7 @@ class QueueManager extends ChangeNotifier {
         _applyingRemoteSnapshot ||
         _suppressQueueSync ||
         _syncRepo == null ||
-        !_syncRepo!.isSupported) {
+        !_syncRepo.isSupported) {
       return;
     }
     await _keyValue.store(_syncPendingKey(id), true);
@@ -513,26 +514,23 @@ class QueueManager extends ChangeNotifier {
     }
   }
 
-  Future<Queue> createNewQueue(String name) async {
+  Future<Queue> _copyQueue(String sourceQueueId, String name) async {
     final id = const Uuid().v4();
 
-    final currentQueue = _currentQueueId;
-
-    bool? loop;
-    int? currentIndex;
-    final current = await _db.managers.queueTable
-        .filter((f) => f.id(currentQueue))
+    final source = await _db.managers.queueTable
+        .filter((f) => f.id(sourceQueueId))
         .getSingle();
-    loop = current.loop;
-    currentIndex = current.currentIndex;
+    final songCount = await _db.managers.queueSongTable
+        .filter((f) => f.queueId.id(sourceQueueId))
+        .count();
 
     await _db.transaction(() async {
       await _db.managers.queueTable.create(
         (o) => o(
           id: id,
           name: name,
-          loop: Value.absentIfNull(loop),
-          currentIndex: Value.absentIfNull(currentIndex),
+          loop: Value(source.loop),
+          currentIndex: Value(source.currentIndex),
         ),
       );
       final idVariable = Variable(id);
@@ -540,7 +538,7 @@ class QueueManager extends ChangeNotifier {
           .into(_db.queueSongTable)
           .insertFromSelect(
             _db.selectOnly(_db.queueSongTable)
-              ..where(_db.queueSongTable.queueId.equals(currentQueue))
+              ..where(_db.queueSongTable.queueId.equals(sourceQueueId))
               ..addColumns([
                 _db.queueSongTable.index,
                 _db.queueSongTable.songId,
@@ -554,20 +552,38 @@ class QueueManager extends ChangeNotifier {
           );
     });
 
-    final songCount = await _db.managers.queueTable
-        .filter((f) => f.id(id))
-        .count();
-
-    await switchQueue(id, updateCurrent: false, refreshFromServer: false);
-    await _scheduleQueueSync(id);
-
     return Queue(
       id: id,
       name: name,
       songCount: songCount,
-      currentIndex: currentIndex ?? -1,
+      currentIndex: source.currentIndex,
       isDefault: false,
     );
+  }
+
+  Future<Queue> createNewQueue(String name) async {
+    final queue = await _copyQueue(_currentQueueId, name);
+
+    await switchQueue(queue.id, updateCurrent: false, refreshFromServer: false);
+    await _scheduleQueueSync(queue.id);
+
+    return queue;
+  }
+
+  /// Preserves the transient Default queue as a named queue before it is
+  /// replaced by a newly selected album, artist, or other playback source.
+  Future<void> _archiveDefaultQueue() async {
+    final songCount = await _db.managers.queueSongTable
+        .filter((f) => f.queueId.id(_defaultQueueId))
+        .count();
+    if (songCount == 0) return;
+
+    final timestamp = DateFormat("dd.MM HH:mm").format(DateTime.now());
+    final name = timestamp;
+
+    final archived = await _copyQueue(_defaultQueueId, name);
+    await _scheduleQueueSync(archived.id);
+    Log.info("Automatically archived Default queue as '$name'");
   }
 
   Future<void> switchQueue(
@@ -1235,6 +1251,10 @@ class QueueManager extends ChangeNotifier {
         refreshFromServer: false,
       );
     }
+
+    // Default is a transient playback queue. Preserve its previous contents
+    // before replacing them so switching albums never destroys the old queue.
+    await _archiveDefaultQueue();
 
     final queueId = _currentQueueId;
     await _db.transaction(() async {
