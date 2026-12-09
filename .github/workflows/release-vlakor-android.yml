@@ -30,8 +30,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP_VERSION=$(sed -n 's/^version: \\([0-9.]*\\)+[0-9]*$/\\1/p' pubspec.yaml)
-          VERSION_CODE=$(sed -n 's/^version: [0-9.]*+\\([0-9]*\\)$/\\1/p' pubspec.yaml)
+          APP_VERSION=$(sed -n 's/^version: \([0-9.]*\\)+[0-9]*$/\1/p' pubspec.yaml)
+          VERSION_CODE=$(sed -n 's/^version: [0-9.]*+\([0-9]*\\)$/\1/p' pubspec.yaml)
           TAG_VERSION="${GITHUB_REF_NAME#vlakor-v}"
 
           if [ -z "$APP_VERSION" ] || [ -z "$VERSION_CODE" ]; then
@@ -160,4 +160,4 @@ jobs:
           files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true
-          make_latest: false
+          make_latest: true
