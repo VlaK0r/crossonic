@@ -112,6 +112,17 @@ void main() {
       expect(prefetch.enabled, isFalse);
       vm.dispose();
     });
+
+    test('repairs cache size accidentally stored as track count on page open', () {
+      prefetch.count = 2048;
+      prefetch.cacheSizeMb = 2048;
+
+      final vm = buildViewModel();
+
+      expect(vm.count, 5);
+      expect(prefetch.count, 5);
+      vm.dispose();
+    });
   });
 
   group('count setter', () {
