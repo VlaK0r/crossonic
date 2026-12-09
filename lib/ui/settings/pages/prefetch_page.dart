@@ -98,7 +98,8 @@ class _PrefetchPageState extends State<PrefetchPage> {
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: "Maximum cache size (MB)",
-                      helperText: "Persistent cache shared by playback and queue prefetching",
+                      helperText:
+                          "Persistent cache shared by playback and queue prefetching",
                       border: OutlineInputBorder(),
                     ),
                     initialValue: _viewModel.cacheSizeMb.toString(),
@@ -112,11 +113,13 @@ class _PrefetchPageState extends State<PrefetchPage> {
                       FormBuilderValidators.integer(),
                       FormBuilderValidators.min(
                         _viewModel.minCacheSizeMb,
-                        errorText: "Must be at least ${_viewModel.minCacheSizeMb} MB",
+                        errorText:
+                            "Must be at least ${_viewModel.minCacheSizeMb} MB",
                       ),
                       FormBuilderValidators.max(
                         _viewModel.maxCacheSizeMb,
-                        errorText: "Must not exceed ${_viewModel.maxCacheSizeMb} MB",
+                        errorText:
+                            "Must not exceed ${_viewModel.maxCacheSizeMb} MB",
                       ),
                     ]),
                   ),
