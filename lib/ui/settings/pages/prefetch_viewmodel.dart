@@ -21,12 +21,21 @@ class PrefetchViewModel extends ChangeNotifier {
 
   int get count => _count;
 
+  int _cacheSizeMb;
+
+  int get cacheSizeMb => _cacheSizeMb;
+
+  int get minCacheSizeMb => PrefetchSettings.cacheSizeMbMin;
+
+  int get maxCacheSizeMb => PrefetchSettings.cacheSizeMbMax;
+
   int get minCount => PrefetchSettings.countMin;
 
   PrefetchViewModel({required SettingsRepository settings})
     : _settings = settings,
       _enabled = settings.prefetch.enabled,
-      _count = settings.prefetch.count {
+      _count = settings.prefetch.count,
+      _cacheSizeMb = settings.prefetch.cacheSizeMb {
     _settings.prefetch.addListener(_onSettingsChanged);
   }
 
@@ -42,9 +51,14 @@ class PrefetchViewModel extends ChangeNotifier {
     _settings.prefetch.count = value;
   }
 
+  set cacheSizeMb(int value) {
+    _settings.prefetch.cacheSizeMb = value;
+  }
+
   void _onSettingsChanged() {
     _enabled = _settings.prefetch.enabled;
     _count = _settings.prefetch.count;
+    _cacheSizeMb = _settings.prefetch.cacheSizeMb;
     notifyListeners();
   }
 
