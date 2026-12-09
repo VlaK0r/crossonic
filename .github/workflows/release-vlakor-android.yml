@@ -134,23 +134,55 @@ jobs:
         run: |
           set -euo pipefail
           KEYSTORE="android/app/vlakor-release.jks"
-
-          keytool -list -storetype JKS -keystore "$KEYSTORE" \
-            -storepass "$VLAKOR_ANDROID_STORE_PASSWORD" \
-            -alias "$VLAKOR_ANDROID_KEY_ALIAS" >/dev/null
-
           TEMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TEMP_DIR"' EXIT
+
+          echo "Keystore SHA256: $(sha256sum "$KEYSTORE" | awk '{print $1}')"
+
+          if ! keytool -list -storetype JKS -keystore "$KEYSTORE" \
+            -storepass "$VLAKOR_ANDROID_STORE_PASSWORD" \
+            >"$TEMP_DIR/store.out" 2>"$TEMP_DIR/store.err"; then
+            cat "$TEMP_DIR/store.err" >&2
+            echo "::error::The JKS file could not be opened. Check VLAKOR_ANDROID_KEYSTORE_BASE64 and VLAKOR_ANDROID_STORE_PASSWORD."
+            exit 1
+          fi
+          echo "JKS file opened with the configured store password."
+
+          if ! keytool -list -storetype JKS -keystore "$KEYSTORE" \
+            -storepass "$VLAKOR_ANDROID_STORE_PASSWORD" \
+            -alias "$VLAKOR_ANDROID_KEY_ALIAS" \
+            >"$TEMP_DIR/alias.out" 2>"$TEMP_DIR/alias.err"; then
+            cat "$TEMP_DIR/alias.err" >&2
+            echo "::error::The JKS password is correct, but VLAKOR_ANDROID_KEY_ALIAS does not identify an entry in this keystore."
+            echo "Aliases present in the keystore:"
+            keytool -list -storetype JKS -keystore "$KEYSTORE" \
+              -storepass "$VLAKOR_ANDROID_STORE_PASSWORD" 2>/dev/null | sed -n 's/^\([^,]*\),.*/  - \1/p'
+            exit 1
+          fi
+          echo "Configured key alias exists."
+
           printf 'VlaKor signing preflight\n' > "$TEMP_DIR/check.txt"
           jar cf "$TEMP_DIR/check.jar" -C "$TEMP_DIR" check.txt
 
-          jarsigner -keystore "$KEYSTORE" -storetype JKS \
+          if ! jarsigner -keystore "$KEYSTORE" -storetype JKS \
             -storepass "$VLAKOR_ANDROID_STORE_PASSWORD" \
             -keypass "$VLAKOR_ANDROID_KEY_PASSWORD" \
             -signedjar "$TEMP_DIR/check-signed.jar" \
-            "$TEMP_DIR/check.jar" "$VLAKOR_ANDROID_KEY_ALIAS"
-          jarsigner -verify "$TEMP_DIR/check-signed.jar" >/dev/null
-          echo "Keystore, alias and both passwords validated."
+            "$TEMP_DIR/check.jar" "$VLAKOR_ANDROID_KEY_ALIAS" \
+            >"$TEMP_DIR/sign.out" 2>"$TEMP_DIR/sign.err"; then
+            cat "$TEMP_DIR/sign.out" "$TEMP_DIR/sign.err" >&2
+            echo "::error::The keystore and alias are valid, but VLAKOR_ANDROID_KEY_PASSWORD could not unlock the private key."
+            exit 1
+          fi
+
+          if ! jarsigner -verify "$TEMP_DIR/check-signed.jar" \
+            >"$TEMP_DIR/verify.out" 2>"$TEMP_DIR/verify.err"; then
+            cat "$TEMP_DIR/verify.out" "$TEMP_DIR/verify.err" >&2
+            echo "::error::The test signature could not be verified."
+            exit 1
+          fi
+
+          echo "Keystore, alias, store password and key password validated."
 
       - name: Build release APKs
         run: flutter build apk --release --split-per-abi
