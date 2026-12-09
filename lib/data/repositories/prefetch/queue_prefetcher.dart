@@ -238,7 +238,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   }
 
   void _onSettingsChanged() {
-    _wasEnabledInSettings = _settings.enabled;
     if (!_settings.enabled) {
       // Disabling prefetching must not delete the persistent playback cache.
       _cancelAllTasks();
@@ -321,6 +320,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       "prefetch window updated: prio=${priority.length} regular=${regular.length} "
       "(count=$count)",
     );
+    unawaited(_enforceCacheLimit());
     _scheduleReconcile();
   }
 
