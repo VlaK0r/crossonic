@@ -18,7 +18,7 @@ class PrefetchSettings extends ChangeNotifier {
   static const String _cacheSizeKey = "prefetch.cache_size_mb";
 
   static const int countMin = 2;
-  static const int _countDefault = 5;
+  static const int countDefault = 5;
   static const int cacheSizeMbDefault = 2048;
   static const int cacheSizeMbMin = 64;
   static const int cacheSizeMbMax = 16384;
@@ -29,7 +29,7 @@ class PrefetchSettings extends ChangeNotifier {
 
   bool get enabled => _enabled;
 
-  int _count = _countDefault;
+  int _count = countDefault;
 
   int get count => _count;
 
@@ -48,14 +48,14 @@ class PrefetchSettings extends ChangeNotifier {
     if (storedCount == cacheSizeMbDefault) {
       // A previous settings UI regression could store the cache-size default
       // in the track-count preference. Repair that known invalid value.
-      _count = _countDefault;
-      await _repo.store(_countKey, _countDefault);
+      _count = countDefault;
+      await _repo.store(_countKey, countDefault);
       Log.info(
         "corrected invalid prefetch track count from $storedCount "
-        "to $_countDefault",
+        "to $countDefault",
       );
     } else {
-      _count = max(countMin, storedCount ?? _countDefault);
+      _count = max(countMin, storedCount ?? countDefault);
     }
 
     _cacheSizeMb = (await _repo.loadInt(_cacheSizeKey) ?? cacheSizeMbDefault)
@@ -92,7 +92,7 @@ class PrefetchSettings extends ChangeNotifier {
 
   void reset() {
     Log.debug("resetting prefetching settings");
-    _count = _countDefault;
+    _count = countDefault;
     _cacheSizeMb = cacheSizeMbDefault;
     _enabled = false;
     notifyListeners();
