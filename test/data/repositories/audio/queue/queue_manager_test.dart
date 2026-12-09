@@ -59,14 +59,14 @@ void main() {
     database = Database(NativeDatabase.memory());
     auth = MockAuthRepository();
     favorites = FavoritesRepository(
-      _auth: auth,
-      _subsonic: MockSubsonicService(),
+      auth: auth,
+      subsonic: MockSubsonicService(),
       database: database,
     );
     queue = QueueManager(
-      _db: database,
-      _songRepo: SongRepository(_db: database, _favorites: favorites),
-      _keyValue: KeyValueRepository(database: database),
+      db: database,
+      songRepo: SongRepository(db: database, favorites: favorites),
+      keyValue: KeyValueRepository(database: database),
     );
 
     await seedSong(makeSong('song-a', 'Song A'));
@@ -94,7 +94,57 @@ void main() {
     final archived = queues.singleWhere((item) => !item.isDefault);
 
     expect(archived.name, matches(RegExp(
-      r'^\\d{2}\\.\\d{2}\\.\\d{2} \\d{2}:\\d{2} — Song B$',
+      r'^\d{2}\.\d{2}\.\d{2} \d{2}:\d{2} — Song B,
+    )));
+    expect(archived.songCount, 2);
+    expect(archived.currentIndex, 1);
+
+    await queue.switchQueue(archived.id, refreshFromServer: false);
+    expect(
+      (await queue.getRegularSongs()).map((song) => song.id),
+      ['song-a', 'song-b'],
+    );
+    expect(queue.currentIndex, 1);
+    expect(queue.looping.value, isTrue);
+
+    await queue.switchQueue('crossonic_default', refreshFromServer: false);
+    expect(
+      (await queue.getRegularSongs()).map((song) => song.id),
+      ['song-c'],
+    );
+  });
+
+  test('archives Default when replacing from a saved queue', () async {
+    await queue.replace([
+      makeSong('song-a', 'Song A'),
+      makeSong('song-b', 'Song B'),
+    ], 1);
+    final saved = await queue.createNewQueue('Saved queue');
+
+    await queue.replace([makeSong('song-c', 'Song C')]);
+
+    final queues = await queue.getQueues();
+    expect(queues.where((item) => !item.isDefault), hasLength(2));
+    expect(queues.any((item) => item.id == saved.id), isTrue);
+
+    await queue.switchQueue(saved.id, refreshFromServer: false);
+    expect(
+      (await queue.getRegularSongs()).map((song) => song.id),
+      ['song-a', 'song-b'],
+    );
+    expect(queue.currentIndex, 1);
+  });
+
+  test('does not create an archive when Default is empty', () async {
+    await queue.replace([makeSong('song-c', 'Song C')]);
+
+    final queues = await queue.getQueues();
+
+    expect(queues, hasLength(1));
+    expect(queues.single.isDefault, isTrue);
+  });
+}
+,
     )));
     expect(archived.songCount, 2);
     expect(archived.currentIndex, 1);
