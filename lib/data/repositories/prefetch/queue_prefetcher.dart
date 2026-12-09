@@ -7,13 +7,16 @@
  */
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:crypto/crypto.dart';
 import 'package:crossonic/data/repositories/audio/players/local_song_source.dart';
 import 'package:crossonic/data/repositories/audio/queue/queue_manager.dart';
 import 'package:crossonic/data/repositories/auth/auth_repository.dart';
+import 'package:crossonic/data/repositories/auth/auth_state.dart';
 import 'package:crossonic/data/repositories/logger/log.dart';
 import 'package:crossonic/data/repositories/playlist/song_downloader.dart';
 import 'package:crossonic/data/repositories/settings/prefetch.dart';
@@ -79,6 +82,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       _currentDownloadSongId.stream;
 
   String? _dir;
+  String? _cacheAccountKey;
 
   bool _throttled = false;
   bool _enabledByPlayer = true;
@@ -118,12 +122,61 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
 
   Future<void> init() async {
     if (kIsWeb) return;
-    final appCacheDir = await getApplicationCacheDirectory();
-    _dir = path.join(appCacheDir.path, "prefetch");
-    await Directory(_dir!).create(recursive: true);
-    await clear();
+    await _initializeCacheDirectory();
     await _updateTranscoding();
+    await _scanCache();
     _scheduleWindowUpdate();
+  }
+
+  Future<void> _initializeCacheDirectory() async {
+    if (!_auth.isAuthenticated) return;
+    final auth = _auth.con.auth as AuthState;
+    final accountKey = sha256
+        .convert(
+          utf8.encode("${_auth.con.baseUri.toString()}|${auth.username}"),
+        )
+        .toString();
+    if (_cacheAccountKey == accountKey && _dir != null) return;
+
+    _cancelAllTasks();
+    _cached.clear();
+    _partial.clear();
+    _cacheAccountKey = accountKey;
+    final supportDir = await getApplicationSupportDirectory();
+    _dir = path.join(supportDir.path, "track_cache", accountKey);
+    await Directory(_dir!).create(recursive: true);
+    Log.debug("persistent track cache initialized for account $accountKey");
+  }
+
+  Future<void> _scanCache() async {
+    if (kIsWeb || _dir == null) return;
+    _cached.clear();
+    final directory = Directory(_dir!);
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+      return;
+    }
+
+    final suffix = "-$_currentProfileTag";
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = path.basename(entity.path);
+      if (name.endsWith(".part")) {
+        // Partial downloads are not trusted after a process restart.
+        await _deleteFile(entity.path);
+        continue;
+      }
+      if (name.endsWith(suffix)) {
+        final id = name.substring(0, name.length - suffix.length);
+        if (id.isNotEmpty) _cached[id] = _currentProfileTag;
+      }
+    }
+    Log.debug(
+      "persistent track cache restored: ${_cached.length} track(s), "
+      "profile=$_currentProfileTag",
+    );
+    await _enforceCacheLimit();
+    notifyListeners();
   }
 
   String get _currentProfileTag =>
@@ -149,10 +202,13 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     if (kIsWeb || _dir == null) return null;
     if (_cached[id] != _currentProfileTag) return null;
     final path = _finalPath(id, _currentProfileTag);
-    if (!File(path).existsSync()) {
+    final file = File(path);
+    if (!file.existsSync()) {
       _cached.remove(id);
       return null;
     }
+    // File modification time doubles as the persistent LRU access timestamp.
+    unawaited(file.setLastModified(DateTime.now()));
     return path;
   }
 
@@ -184,13 +240,14 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   }
 
   void _onSettingsChanged() {
-    if (_wasEnabledInSettings && !_settings.enabled) {
-      Log.debug("prefetch disabled in settings, clearing cache");
-      _wasEnabledInSettings = false;
-      clear();
-      return;
-    }
     _wasEnabledInSettings = _settings.enabled;
+    if (!_settings.enabled) {
+      // Disabling prefetching must not delete the persistent playback cache.
+      _cancelAllTasks();
+    } else {
+      unawaited(_scanCache());
+    }
+    unawaited(_enforceCacheLimit());
     _scheduleWindowUpdate();
     _scheduleReconcile();
   }
@@ -198,14 +255,25 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   void _onAuthChanged() {
     if (_auth.isAuthenticated) {
       Log.trace("prefetch auth changed: authenticated");
-      _updateTranscoding();
-      _scheduleWindowUpdate();
+      unawaited(_restoreAuthenticatedCache());
     } else {
-      Log.debug("prefetch auth changed: logged out, clearing cache");
+      Log.debug("prefetch auth changed: logged out");
       _prioWindow = [];
       _regularWindow = [];
-      clear();
+      _cancelAllTasks();
+      _cached.clear();
+      _partial.clear();
+      _dir = null;
+      _cacheAccountKey = null;
+      notifyListeners();
     }
+  }
+
+  Future<void> _restoreAuthenticatedCache() async {
+    await _initializeCacheDirectory();
+    await _updateTranscoding();
+    await _scanCache();
+    _scheduleWindowUpdate();
   }
 
   Future<void> _updateTranscoding() async {
@@ -216,6 +284,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     _format = format;
     _maxBitRate = maxBitRate;
     Log.debug("prefetch transcoding profile changed to $_currentProfileTag");
+    if (_dir != null) await _scanCache();
     notifyListeners();
     _scheduleReconcile();
   }
@@ -328,13 +397,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       }
     }
 
-    for (final id in _cached.keys.toList()) {
-      if (id == _queue.current.value?.id) continue;
-      if (!desiredIds.contains(id) || _cached[id] != activeTag) {
-        _evictCached(id);
-      }
-    }
-
     for (final id in _partial.keys.toList()) {
       if (_tasks.containsKey(id)) continue;
       if (!desiredIds.contains(id) || _partial[id] != activeTag) {
@@ -422,7 +484,10 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
               "prefetch completed $id (${task.transcodeTag}, "
               "${task.received} bytes, ${attempt + 1} attempt(s))",
             );
-            _songCachedController.add(task.song);
+            await _enforceCacheLimit();
+            if (_cached[id] == task.transcodeTag) {
+              _songCachedController.add(task.song);
+            }
             notifyListeners();
             break;
           }
@@ -686,6 +751,56 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       final f = File(filePath);
       if (await f.exists()) await f.delete();
     } catch (_) {}
+  }
+
+  Future<void> _enforceCacheLimit() async {
+    if (_dir == null) return;
+    final directory = Directory(_dir!);
+    if (!await directory.exists()) return;
+
+    final files = <File>[];
+    var totalBytes = 0;
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      try {
+        totalBytes += await entity.length();
+        files.add(entity);
+      } catch (_) {}
+    }
+
+    final maxBytes = _settings.cacheSizeMb * 1024 * 1024;
+    if (totalBytes <= maxBytes) return;
+
+    files.sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
+    final protectedIds = <String>{
+      if (_queue.current.value?.id != null) _queue.current.value!.id,
+      ..._tasks.keys,
+    };
+    final activeSuffix = "-$_currentProfileTag";
+
+    for (final file in files) {
+      if (totalBytes <= maxBytes) break;
+      final name = path.basename(file.path);
+      if (protectedIds.any((id) => name.startsWith("$id-"))) continue;
+
+      int size;
+      try {
+        size = await file.length();
+        await file.delete();
+      } catch (_) {
+        continue;
+      }
+      totalBytes -= size;
+
+      if (name.endsWith(activeSuffix)) {
+        final id = name.substring(0, name.length - activeSuffix.length);
+        if (_cached.remove(id) != null) {
+          _songRemovedFromCacheController.add(id);
+        }
+      }
+      Log.trace("persistent cache evicted $name ($size bytes)");
+    }
+    notifyListeners();
   }
 
   void _evictCached(String id) {
