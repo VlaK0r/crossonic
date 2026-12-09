@@ -37,6 +37,13 @@ class PrefetchViewModel extends ChangeNotifier {
       _count = settings.prefetch.count,
       _cacheSizeMb = settings.prefetch.cacheSizeMb {
     _settings.prefetch.addListener(_onSettingsChanged);
+
+    // Repair the legacy value if the cache-size default was copied into the
+    // track-count setting before the settings migration ran.
+    if (_count == PrefetchSettings.cacheSizeMbDefault &&
+        _cacheSizeMb == PrefetchSettings.cacheSizeMbDefault) {
+      _settings.prefetch.count = PrefetchSettings.countDefault;
+    }
   }
 
   set enabled(bool value) {
