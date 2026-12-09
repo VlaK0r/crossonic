@@ -581,18 +581,8 @@ class QueueManager extends ChangeNotifier {
         .count();
     if (songCount == 0) return;
 
-    final currentSong =
-        await _getSongAt(defaultQueue.currentIndex, queueId: _defaultQueueId) ??
-        await _getSongAt(0, queueId: _defaultQueueId);
-    final trackTitle = currentSong?.title.trim().replaceAll(
-      RegExp(r'\s+'),
-      ' ',
-    );
-    final safeTrackTitle = trackTitle == null || trackTitle.isEmpty
-        ? "Unknown track"
-        : trackTitle;
-    final timestamp = DateFormat("dd.MM.yy HH:mm").format(DateTime.now());
-    final name = "$timestamp — $safeTrackTitle";
+    final timestamp = DateFormat("dd.MM HH:mm").format(DateTime.now());
+    final name = "$timestamp $songCount";
 
     final archived = await _copyQueue(_defaultQueueId, name);
     await _scheduleQueueSync(archived.id);
