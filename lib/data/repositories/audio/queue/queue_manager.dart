@@ -589,7 +589,7 @@ class QueueManager extends ChangeNotifier {
         await _getSongAt(defaultQueue.currentIndex, queueId: _defaultQueueId) ??
         await _getSongAt(0, queueId: _defaultQueueId);
     final trackTitle = currentSong?.title.trim().replaceAll(
-      RegExp(r'\\s+'),
+      RegExp(r'\s+'),
       ' ',
     );
     final safeTrackTitle =
