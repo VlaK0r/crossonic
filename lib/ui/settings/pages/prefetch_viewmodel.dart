@@ -40,8 +40,11 @@ class PrefetchViewModel extends ChangeNotifier {
 
     // Repair the legacy value if the cache-size default was copied into the
     // track-count setting before the settings migration ran.
-    if (_count == PrefetchSettings.cacheSizeMbDefault &&
-        _cacheSizeMb == PrefetchSettings.cacheSizeMbDefault) {
+    // The cache-size default was accidentally written to the track-count
+    // preference in an earlier UI regression. Repair it independently of the
+    // current cache-size value so users who changed the cache limit are fixed
+    // as well.
+    if (_count == PrefetchSettings.cacheSizeMbDefault) {
       _settings.prefetch.count = PrefetchSettings.countDefault;
     }
   }
