@@ -211,7 +211,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
 
   ({String id, String tag})? _parseCacheFileName(String name) {
     final match = RegExp(
-      r"^(.*)-(default|raw|mp3|opus|vorbis)-(\\d+)$",
+      r"^(.*)-(default|raw|mp3|opus|vorbis)-(\d+)$",
     ).firstMatch(name);
     if (match == null || match.group(1)!.isEmpty) return null;
     return (
