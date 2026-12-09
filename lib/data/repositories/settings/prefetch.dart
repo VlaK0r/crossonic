@@ -43,7 +43,21 @@ class PrefetchSettings extends ChangeNotifier {
   Future<void> load() async {
     Log.trace("loading prefetch settings");
     _enabled = await _repo.loadBool(_enabledKey) ?? false;
-    _count = max(countMin, await _repo.loadInt(_countKey) ?? _countDefault);
+
+    final storedCount = await _repo.loadInt(_countKey);
+    if (storedCount == cacheSizeMbDefault) {
+      // A previous settings UI regression could store the cache-size default
+      // in the track-count preference. Repair that known invalid value.
+      _count = _countDefault;
+      await _repo.store(_countKey, _countDefault);
+      Log.info(
+        "corrected invalid prefetch track count from $storedCount "
+        "to $_countDefault",
+      );
+    } else {
+      _count = max(countMin, storedCount ?? _countDefault);
+    }
+
     _cacheSizeMb = (await _repo.loadInt(_cacheSizeKey) ?? cacheSizeMbDefault)
         .clamp(cacheSizeMbMin, cacheSizeMbMax)
         .toInt();
