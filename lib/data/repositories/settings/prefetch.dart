@@ -45,7 +45,8 @@ class PrefetchSettings extends ChangeNotifier {
     _enabled = await _repo.loadBool(_enabledKey) ?? false;
     _count = max(countMin, await _repo.loadInt(_countKey) ?? _countDefault);
     _cacheSizeMb = (await _repo.loadInt(_cacheSizeKey) ?? cacheSizeMbDefault)
-        .clamp(cacheSizeMbMin, cacheSizeMbMax);
+        .clamp(cacheSizeMbMin, cacheSizeMbMax)
+        .toInt();
     notifyListeners();
   }
 
@@ -67,7 +68,7 @@ class PrefetchSettings extends ChangeNotifier {
   }
 
   set cacheSizeMb(int value) {
-    value = value.clamp(cacheSizeMbMin, cacheSizeMbMax);
+    value = value.clamp(cacheSizeMbMin, cacheSizeMbMax).toInt();
     if (_cacheSizeMb == value) return;
     Log.debug("prefetch cache size: $value MB");
     _cacheSizeMb = value;
