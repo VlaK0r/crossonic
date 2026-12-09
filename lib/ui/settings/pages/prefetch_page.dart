@@ -47,6 +47,9 @@ class _PrefetchPageState extends State<PrefetchPage> {
           _formKey.currentState?.fields["count"]?.didChange(
             _viewModel.count.toString(),
           );
+          _formKey.currentState?.fields["cacheSizeMb"]?.didChange(
+            _viewModel.cacheSizeMb.toString(),
+          );
           return Padding(
             padding: const EdgeInsets.all(8),
             child: FormBuilder(
@@ -61,7 +64,7 @@ class _PrefetchPageState extends State<PrefetchPage> {
                     value: _viewModel.enabled,
                     onChanged: (value) => _viewModel.enabled = value,
                   ),
-                  if (_viewModel.enabled)
+                  if (_viewModel.enabled) ...[
                     FormBuilderTextField(
                       name: "count",
                       autocorrect: false,
@@ -86,6 +89,36 @@ class _PrefetchPageState extends State<PrefetchPage> {
                         ),
                       ]),
                     ),
+                    FormBuilderTextField(
+                      name: "cacheSizeMb",
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: "Maximum cache size (MB)",
+                        helperText: "Persistent cache shared by playback and queue prefetching",
+                        border: OutlineInputBorder(),
+                      ),
+                      initialValue: _viewModel.cacheSizeMb.toString(),
+                      onTapOutside: (event) {
+                        _submitCacheSize();
+                        FocusManager.instance.primaryFocus?.unfocus();
+                      },
+                      onSubmitted: (value) => _submitCacheSize(),
+                      validator: FormBuilderValidators.compose([
+                        FormBuilderValidators.required(),
+                        FormBuilderValidators.integer(),
+                        FormBuilderValidators.min(
+                          _viewModel.minCacheSizeMb,
+                          errorText: "Must be at least ${_viewModel.minCacheSizeMb} MB",
+                        ),
+                        FormBuilderValidators.max(
+                          _viewModel.maxCacheSizeMb,
+                          errorText: "Must not exceed ${_viewModel.maxCacheSizeMb} MB",
+                        ),
+                      ]),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -93,6 +126,15 @@ class _PrefetchPageState extends State<PrefetchPage> {
         },
       ),
     );
+  }
+
+  void _submitCacheSize() {
+    final field = _formKey.currentState?.fields["cacheSizeMb"];
+    if (field == null) return;
+    if (!field.validate()) return;
+    final value = int.tryParse(field.value as String? ?? "");
+    if (value == null) return;
+    _viewModel.cacheSizeMb = value;
   }
 
   void _submitCount() {
