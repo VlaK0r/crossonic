@@ -89,36 +89,37 @@ class _PrefetchPageState extends State<PrefetchPage> {
                         ),
                       ]),
                     ),
-                    FormBuilderTextField(
-                      name: "cacheSizeMb",
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: "Maximum cache size (MB)",
-                        helperText: "Persistent cache shared by playback and queue prefetching",
-                        border: OutlineInputBorder(),
-                      ),
-                      initialValue: _viewModel.cacheSizeMb.toString(),
-                      onTapOutside: (event) {
-                        _submitCacheSize();
-                        FocusManager.instance.primaryFocus?.unfocus();
-                      },
-                      onSubmitted: (value) => _submitCacheSize(),
-                      validator: FormBuilderValidators.compose([
-                        FormBuilderValidators.required(),
-                        FormBuilderValidators.integer(),
-                        FormBuilderValidators.min(
-                          _viewModel.minCacheSizeMb,
-                          errorText: "Must be at least ${_viewModel.minCacheSizeMb} MB",
-                        ),
-                        FormBuilderValidators.max(
-                          _viewModel.maxCacheSizeMb,
-                          errorText: "Must not exceed ${_viewModel.maxCacheSizeMb} MB",
-                        ),
-                      ]),
-                    ),
+
                   ],
+                  FormBuilderTextField(
+                    name: "cacheSizeMb",
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: "Maximum cache size (MB)",
+                      helperText: "Persistent cache shared by playback and queue prefetching",
+                      border: OutlineInputBorder(),
+                    ),
+                    initialValue: _viewModel.cacheSizeMb.toString(),
+                    onTapOutside: (event) {
+                      _submitCacheSize();
+                      FocusManager.instance.primaryFocus?.unfocus();
+                    },
+                    onSubmitted: (value) => _submitCacheSize(),
+                    validator: FormBuilderValidators.compose([
+                      FormBuilderValidators.required(),
+                      FormBuilderValidators.integer(),
+                      FormBuilderValidators.min(
+                        _viewModel.minCacheSizeMb,
+                        errorText: "Must be at least ${_viewModel.minCacheSizeMb} MB",
+                      ),
+                      FormBuilderValidators.max(
+                        _viewModel.maxCacheSizeMb,
+                        errorText: "Must not exceed ${_viewModel.maxCacheSizeMb} MB",
+                      ),
+                    ]),
+                  ),
                 ],
               ),
             ),
