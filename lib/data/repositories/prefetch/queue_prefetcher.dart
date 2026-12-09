@@ -496,7 +496,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
 
         try {
           if (await _attemptDownload(task)) {
-            if (task.canceled || task.cacheDirectory != _dir) break;
+            if (task.cacheDirectory != _dir) break;
             _cached[id] = task.transcodeTag;
             completed = true;
             Log.debug(
