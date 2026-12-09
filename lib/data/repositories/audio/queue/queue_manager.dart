@@ -573,9 +573,6 @@ class QueueManager extends ChangeNotifier {
   /// Preserves the transient Default queue as a named queue before it is
   /// replaced by a newly selected album, artist, or other playback source.
   Future<void> _archiveDefaultQueue() async {
-    final defaultQueue = await _db.managers.queueTable
-        .filter((f) => f.id(_defaultQueueId))
-        .getSingle();
     final songCount = await _db.managers.queueSongTable
         .filter((f) => f.queueId.id(_defaultQueueId))
         .count();
