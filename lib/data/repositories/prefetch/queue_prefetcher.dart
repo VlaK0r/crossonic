@@ -164,15 +164,20 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
         // Keep partial files belonging to active tasks; stale partials from a
         // previous process cannot be resumed safely and are removed.
         final partialName = name.substring(0, name.length - ".part".length);
-        final belongsToActiveTask = _tasks.keys.any(
-          (id) => partialName.startsWith("$id-"),
-        );
+        final parsedPartial = _parseCacheFileName(partialName);
+        final belongsToActiveTask =
+            parsedPartial != null && _tasks.containsKey(parsedPartial.id);
         if (!belongsToActiveTask) await _deleteFile(entity.path);
         continue;
       }
       final parsed = _parseCacheFileName(name);
       if (parsed == null) continue;
-      final modified = await entity.lastModified();
+      DateTime modified;
+      try {
+        modified = await entity.lastModified();
+      } catch (_) {
+        continue;
+      }
       found.putIfAbsent(parsed.id, () => <String, DateTime>{})[parsed.tag] =
           modified;
     }
@@ -225,16 +230,26 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     if (kIsWeb || _dir == null) return null;
     final tag = _cached[id];
     if (tag == null) return null;
-    final path = _finalPath(id, tag);
-    final file = File(path);
+    final filePath = _finalPath(id, tag);
+    final file = File(filePath);
     if (!file.existsSync()) {
+      final variants = _cachedVariants[id] ?? <String>{};
+      variants.remove(tag);
+      for (final variant in variants) {
+        final alternativePath = _finalPath(id, variant);
+        final alternativeFile = File(alternativePath);
+        if (!alternativeFile.existsSync()) continue;
+        _cached[id] = variant;
+        unawaited(_touchCacheFile(alternativeFile));
+        return alternativePath;
+      }
       _cached.remove(id);
       _cachedVariants.remove(id);
       return null;
     }
     // File modification time doubles as the persistent LRU access timestamp.
     unawaited(_touchCacheFile(file));
-    return path;
+    return filePath;
   }
 
   Future<void> _touchCacheFile(File file) async {
@@ -274,10 +289,10 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     if (!_settings.enabled) {
       // Disabling prefetching must not delete the persistent playback cache.
       _cancelAllTasks();
+      unawaited(_enforceCacheLimit());
     } else {
       unawaited(_scanCache());
     }
-    unawaited(_enforceCacheLimit());
     _scheduleWindowUpdate();
     _scheduleReconcile();
   }
@@ -376,10 +391,11 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     if (_dir != null) {
       try {
         await for (final entry in Directory(_dir!).list()) {
-          if (currentId != null &&
-              path.basename(entry.path).startsWith("$currentId-")) {
-            continue;
-          }
+          final name = path.basename(entry.path);
+          final cacheName =
+              name.endsWith(".part") ? name.substring(0, name.length - 5) : name;
+          final parsed = _parseCacheFileName(cacheName);
+          if (currentId != null && parsed?.id == currentId) continue;
           try {
             await entry.delete(recursive: true);
           } catch (_) {}
@@ -804,28 +820,32 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     final directory = Directory(_dir!);
     if (!await directory.exists()) return;
 
-    final files = <File>[];
+    final files = <({File file, DateTime modified})>[];
     var totalBytes = 0;
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
       try {
         totalBytes += await entity.length();
-        files.add(entity);
+        files.add((file: entity, modified: await entity.lastModified()));
       } catch (_) {}
     }
 
     final maxBytes = _settings.cacheSizeMb * 1024 * 1024;
     if (totalBytes <= maxBytes) return;
 
-    files.sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
+    files.sort((a, b) => a.modified.compareTo(b.modified));
     final protectedIds = <String>{
       if (_queue.current.value?.id != null) _queue.current.value!.id,
       ..._tasks.keys,
     };
-    for (final file in files) {
+    for (final entry in files) {
       if (totalBytes <= maxBytes) break;
+      final file = entry.file;
       final name = path.basename(file.path);
-      if (protectedIds.any((id) => name.startsWith("$id-"))) continue;
+      final cacheName =
+          name.endsWith(".part") ? name.substring(0, name.length - 5) : name;
+      final parsed = _parseCacheFileName(cacheName);
+      if (parsed != null && protectedIds.contains(parsed.id)) continue;
 
       int size;
       try {
@@ -835,8 +855,6 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
         continue;
       }
       totalBytes -= size;
-
-      final parsed = _parseCacheFileName(name);
       if (parsed != null) {
         final variants = _cachedVariants[parsed.id];
         variants?.remove(parsed.tag);
@@ -874,10 +892,3 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
     super.dispose();
   }
 }
-/*
- * Copyright 2024-2026 Julian Hofmann (+ Crossonic contributors).
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- */
