@@ -1,11 +1,3 @@
-/*
- * Copyright 2024-2026 Julian Hofmann (+ Crossonic contributors).
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- */
-
 import 'package:auto_route/auto_route.dart';
 import 'package:crossonic/ui/settings/pages/prefetch_viewmodel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -97,8 +89,7 @@ class _PrefetchPageState extends State<PrefetchPage> {
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: "Maximum cache size (MB)",
-                      helperText:
-                          "Persistent cache shared by playback and queue prefetching",
+                      helperText: "Persistent cache shared by playback and queue prefetching",
                       border: OutlineInputBorder(),
                     ),
                     initialValue: _viewModel.cacheSizeMb.toString(),
