@@ -93,10 +93,7 @@ void main() {
     final queues = await queue.getQueues();
     final archived = queues.singleWhere((item) => !item.isDefault);
 
-    expect(
-      archived.name,
-      matches(RegExp(r'^\d{2}\.\d{2} \d{2}:\d{2}$')),
-    );
+    expect(archived.name, matches(RegExp(r'^\d{2}\.\d{2} \d{2}:\d{2}$')));
     expect(archived.songCount, 2);
     expect(archived.currentIndex, 1);
 
