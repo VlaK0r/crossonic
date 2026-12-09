@@ -41,13 +41,18 @@ class _PrefetchException implements Exception {
 class _PrefetchTask {
   final Song song;
   final String transcodeTag;
+  final String cacheDirectory;
 
   bool canceled = false;
   int received = 0;
   bool canResume = false;
   void Function()? abort;
 
-  _PrefetchTask({required this.song, required this.transcodeTag});
+  _PrefetchTask({
+    required this.song,
+    required this.transcodeTag,
+    required this.cacheDirectory,
+  });
 }
 
 class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
@@ -160,8 +165,13 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
       if (entity is! File) continue;
       final name = path.basename(entity.path);
       if (name.endsWith(".part")) {
-        // Partial downloads are not trusted after a process restart.
-        await _deleteFile(entity.path);
+        // Keep partial files belonging to active tasks; stale partials from a
+        // previous process cannot be resumed safely and are removed.
+        final partialName = name.substring(0, name.length - ".part".length);
+        final belongsToActiveTask = _tasks.keys.any(
+          (id) => partialName.startsWith("$id-"),
+        );
+        if (!belongsToActiveTask) await _deleteFile(entity.path);
         continue;
       }
       if (name.endsWith(suffix)) {
@@ -440,7 +450,11 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
   }
 
   void _startTask(Song song, String transcodeTag) {
-    final task = _PrefetchTask(song: song, transcodeTag: transcodeTag);
+    final task = _PrefetchTask(
+      song: song,
+      transcodeTag: transcodeTag,
+      cacheDirectory: _dir!,
+    );
     if (_partial[song.id] == transcodeTag) {
       task.canResume = true;
     }
@@ -482,6 +496,7 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
 
         try {
           if (await _attemptDownload(task)) {
+            if (task.canceled || task.cacheDirectory != _dir) break;
             _cached[id] = task.transcodeTag;
             completed = true;
             Log.debug(
@@ -528,16 +543,28 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
         );
       } else {
         _partial.remove(id);
-        await _deleteFile(_partPath(id, task.transcodeTag));
+        await _deleteFile(
+          path.join(
+            task.cacheDirectory,
+            "$id-${task.transcodeTag}.part",
+          ),
+        );
       }
-      await _enforceCacheLimit();
+      if (task.cacheDirectory == _dir) {
+        await _enforceCacheLimit();
+      }
       _scheduleReconcile();
     }
   }
 
   Future<bool> _attemptDownload(_PrefetchTask task) async {
     final id = task.song.id;
-    final partFile = File(_partPath(id, task.transcodeTag));
+    final partFile = File(
+      path.join(
+        task.cacheDirectory,
+        "$id-${task.transcodeTag}.part",
+      ),
+    );
 
     int received = 0;
     bool append = false;
@@ -671,7 +698,9 @@ class QueuePrefetcher extends ChangeNotifier implements LocalSongSource {
         );
       }
 
-      await partFile.rename(_finalPath(id, task.transcodeTag));
+      await partFile.rename(
+        path.join(task.cacheDirectory, "$id-${task.transcodeTag}"),
+      );
       return true;
     } finally {
       _currentDownloadSongId.add(null);
