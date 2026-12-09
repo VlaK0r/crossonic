@@ -439,7 +439,7 @@ class QueueManager extends ChangeNotifier {
         _applyingRemoteSnapshot ||
         _suppressQueueSync ||
         _syncRepo == null ||
-        !_syncRepo!.isSupported) {
+        !_syncRepo.isSupported) {
       return;
     }
     await _keyValue.store(_syncPendingKey(id), true);
@@ -564,11 +564,7 @@ class QueueManager extends ChangeNotifier {
   Future<Queue> createNewQueue(String name) async {
     final queue = await _copyQueue(_currentQueueId, name);
 
-    await switchQueue(
-      queue.id,
-      updateCurrent: false,
-      refreshFromServer: false,
-    );
+    await switchQueue(queue.id, updateCurrent: false, refreshFromServer: false);
     await _scheduleQueueSync(queue.id);
 
     return queue;
@@ -592,11 +588,10 @@ class QueueManager extends ChangeNotifier {
       RegExp(r'\s+'),
       ' ',
     );
-    final safeTrackTitle =
-        trackTitle == null || trackTitle.isEmpty ? "Unknown track" : trackTitle;
-    final timestamp = DateFormat(
-      "dd.MM.yy HH:mm",
-    ).format(DateTime.now());
+    final safeTrackTitle = trackTitle == null || trackTitle.isEmpty
+        ? "Unknown track"
+        : trackTitle;
+    final timestamp = DateFormat("dd.MM.yy HH:mm").format(DateTime.now());
     final name = "$timestamp — $safeTrackTitle";
 
     final archived = await _copyQueue(_defaultQueueId, name);
