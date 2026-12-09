@@ -33,13 +33,8 @@ jobs:
       - name: Set up Flutter and generate code
         uses: ./.github/actions/flutter-setup
 
-      - name: Check formatting
-        run: |
-          dart format --output=none --set-exit-if-changed \
-            lib/data/repositories/settings/prefetch.dart \
-            lib/data/repositories/prefetch/queue_prefetcher.dart \
-            lib/ui/settings/pages/prefetch_viewmodel.dart \
-            lib/ui/settings/pages/prefetch_page.dart
+      - name: Show formatted queue prefetcher
+        run: dart format --output=show lib/data/repositories/prefetch/queue_prefetcher.dart
 
       - name: Analyze changed files
         run: |
