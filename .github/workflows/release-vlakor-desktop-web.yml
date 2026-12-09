@@ -453,7 +453,7 @@ jobs:
 
           FOUND=0
           for attempt in $(seq 1 60); do
-            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               FOUND=1
               break
             fi
@@ -464,4 +464,4 @@ jobs:
             exit 1
           fi
 
-          gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
