@@ -485,25 +485,21 @@ class Scrobbler {
         if (_current == null && song != null && currentlyPlaying) {
           await _startCurrent(song);
         } else if (_current != null && _supportsPlaybackReport) {
+          // Re-establish transient server state after reconnect/restart.
+          await _reportPlayback(
+            _current!,
+            PlaybackReportState.starting,
+            _playbackManager.player.position,
+          );
+          await _reportPlayback(
+            _current!,
+            currentlyPlaying
+                ? PlaybackReportState.playing
+                : PlaybackReportState.paused,
+            _playbackManager.player.position,
+          );
           if (currentlyPlaying) {
-            if (!_current!.reportedToServer) {
-              await _reportPlayback(
-                _current!,
-                PlaybackReportState.starting,
-                _playbackManager.player.position,
-              );
-            }
-            await _reportPlayback(
-              _current!,
-              PlaybackReportState.playing,
-              _playbackManager.player.position,
-            );
-          } else if (_current!.reportedToServer) {
-            await _reportPlayback(
-              _current!,
-              PlaybackReportState.paused,
-              _playbackManager.player.position,
-            );
+            await _submitLegacyNowPlaying(_current!);
           }
         } else if (_current != null && currentlyPlaying) {
           await _submitLegacyNowPlaying(_current!);
