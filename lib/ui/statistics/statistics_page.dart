@@ -62,6 +62,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             onRefresh: _viewModel.load,
             child: ListView(
               padding: const EdgeInsets.all(16),
+              physics: const AlwaysScrollableScrollPhysics(),
               children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -255,7 +256,7 @@ class _ServerStats extends StatelessWidget {
             "Last scan",
             stats.lastScan == null ? "Not available" : _formatDate(stats.lastScan!),
           ),
-          _statTile("Go routines", stats.goroutineCount.toString()),
+          _statTile("Goroutines", stats.goroutineCount.toString()),
           _statTile("Go heap", _formatBytes(stats.heapAllocBytes)),
           _statTile("Go memory reserved", _formatBytes(stats.memorySysBytes)),
         ],

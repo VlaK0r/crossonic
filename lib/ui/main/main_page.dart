@@ -384,7 +384,7 @@ class _MainPageState extends State<MainPage> {
                                                 label: Text("Playlists"),
                                               ),
                                               const NavigationRailDestination(
-                                                icon: Icon(Icons.bar_chart_outlined),
+                                                icon: Icon(Icons.bar_chart),
                                                 selectedIcon: Icon(Icons.bar_chart),
                                                 label: Text("Statistics"),
                                               ),
@@ -456,7 +456,7 @@ class _MainPageState extends State<MainPage> {
                                                     icon: Icon(
                                                       tabsRouter.activeIndex == 3
                                                           ? Icons.bar_chart
-                                                          : Icons.bar_chart_outlined,
+                                                          : Icons.bar_chart,
                                                     ),
                                                     label: "Statistics",
                                                   ),
