@@ -226,10 +226,11 @@ class _TopSongs extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(_formatDuration(songs[i].totalDurationMs)),
-                  Text(
-                    "${songs[i].playCount} plays",
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+                  if (songs[i].playCount != null)
+                    Text(
+                      "${songs[i].playCount} plays",
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                 ],
               ),
             ),
