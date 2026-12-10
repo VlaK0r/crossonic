@@ -213,7 +213,18 @@ class Scrobbler {
 
   Future<void> _finishCurrent({bool continuePlaying = false}) async {
     final current = _current;
-    if (current == null || _finishingCurrent) return;
+    if (_finishingCurrent) return;
+    if (current == null) {
+      // Playback can enter stopped/loading before the first track event has
+      // created a session. Still keep the local timer/state consistent.
+      _playing = continuePlaying;
+      _playingSince = null;
+      if (!continuePlaying) {
+        _storeCurrentTimer?.cancel();
+        _storeCurrentTimer = null;
+      }
+      return;
+    }
 
     _finishingCurrent = true;
     try {
