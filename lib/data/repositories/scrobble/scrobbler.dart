@@ -137,6 +137,9 @@ class Scrobbler {
         PlaybackReportState.playing,
         _playbackManager.player.position,
       );
+      // The standard Subsonic now-playing scrobble updates legacy server
+      // clients and forwards the temporary ListenBrainz playing_now event.
+      await _submitLegacyNowPlaying(current);
     } else if (!_supportsPlaybackReport && _playing) {
       await _submitLegacyNowPlaying(current);
     }
@@ -169,6 +172,9 @@ class Scrobbler {
             PlaybackReportState.playing,
             _playbackManager.player.position,
           );
+          // Keep the standard scrobble(submission=false) path for
+          // ListenBrainz Now Playing; playbackReport itself is state-only.
+          await _submitLegacyNowPlaying(current);
         } else {
           await _submitLegacyNowPlaying(current);
         }
