@@ -34,18 +34,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("Statistics"),
-        actions: [
-          IconButton(
-            tooltip: "Refresh",
-            onPressed: _viewModel.loading ? null : _viewModel.load,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: ListenableBuilder(
+    return Material(
+      child: ListenableBuilder(
         listenable: _viewModel,
         builder: (context, _) {
           if (_viewModel.loading && _viewModel.recap == null) {
@@ -68,9 +58,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
           }
 
           final recap = _viewModel.recap;
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
+          return RefreshIndicator(
+            onRefresh: _viewModel.load,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -151,7 +143,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   padding: EdgeInsets.only(top: 16),
                   child: LinearProgressIndicator(),
                 ),
-            ],
+              ],
+            ),
           );
         },
       ),
