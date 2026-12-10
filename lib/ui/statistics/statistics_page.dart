@@ -84,6 +84,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
                         : () => _viewModel.changeYear(1),
                     icon: const Icon(Icons.chevron_right),
                   ),
+                  IconButton(
+                    tooltip: "Refresh statistics",
+                    onPressed: _viewModel.loading ? null : _viewModel.load,
+                    icon: const Icon(Icons.refresh),
+                  ),
                 ],
               ),
               if (recap != null) ...[
