@@ -50,8 +50,16 @@ class StatisticsViewModel extends ChangeNotifier {
     switch (topSongsResult) {
       case Ok<TopSongsRecapModel>(:final value):
         topSongs = value;
+        final topSongPreview = value.songs
+            .take(5)
+            .map(
+              (song) =>
+                  "${song.song.id}: ${song.totalDurationMs}ms / ${song.playCount} plays",
+            )
+            .join("; ");
         Log.debug(
-          "Loaded top songs for $requestedYear: ${value.songs.length} entries",
+          "Loaded top songs for $requestedYear: "
+          "${value.songs.length} entries. Top entries: [$topSongPreview]",
         );
       case Err<TopSongsRecapModel>():
         topSongs = null;
