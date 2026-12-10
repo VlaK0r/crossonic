@@ -254,9 +254,6 @@ class _ServerStats extends StatelessWidget {
             "Last scan",
             stats.lastScan == null ? "Not available" : _formatDate(stats.lastScan!),
           ),
-          _statTile("Goroutines", stats.goroutineCount.toString()),
-          _statTile("Go heap", _formatBytes(stats.heapAllocBytes)),
-          _statTile("Go memory reserved", _formatBytes(stats.memorySysBytes)),
         ],
       ),
     );
@@ -285,11 +282,6 @@ String _formatUptime(int seconds) {
   if (days > 0) return "$days d $hours h";
   if (hours > 0) return "$hours h $minutes min";
   return "$minutes min";
-}
-
-String _formatBytes(int bytes) {
-  final mib = bytes / (1024 * 1024);
-  return "${mib.toStringAsFixed(1)} MiB";
 }
 
 String _formatDate(DateTime date) {
