@@ -8,6 +8,7 @@ on:
       - "lib/data/services/opensubsonic/models/**"
       - "lib/data/services/opensubsonic/subsonic_service.dart"
       - "lib/data/repositories/subsonic/subsonic_repository.dart"
+      - "lib/data/repositories/scrobble/scrobbler.dart"
       - "lib/ui/statistics/**"
       - "lib/ui/main/main_page.dart"
       - "lib/routing/router.dart"
@@ -65,3 +66,84 @@ jobs:
 
       - name: Build Android debug APK
         run: flutter build apk --debug --target-platform android-arm64
+
+  validate-windows-installer:
+    name: Build Windows app and validate Inno Setup target
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter and generate code
+        uses: ./.github/actions/flutter-setup
+
+      - name: Prepare VlaKor Windows branding without renaming the executable
+        shell: pwsh
+        run: |
+          $cmake = Get-Content "windows/CMakeLists.txt" -Raw
+          if (-not $cmake.Contains('set(BINARY_NAME "Crossonic")')) {
+            throw "Windows executable name must stay aligned with pubspec.name (crossonic)"
+          }
+
+          $mainPath = "windows/runner/main.cpp"
+          $main = Get-Content $mainPath -Raw
+          if (-not $main.Contains('window.Create(L"Crossonic"')) { throw "Windows window title marker was not found" }
+          $main = $main.Replace('window.Create(L"Crossonic"', 'window.Create(L"Crossonic VlaKor"')
+          Set-Content -Path $mainPath -Value $main -NoNewline
+
+          $rcPath = "windows/runner/Runner.rc"
+          $rc = Get-Content $rcPath -Raw
+          $replacements = [ordered]@{
+            'VALUE "CompanyName", "juho05"' = 'VALUE "CompanyName", "VlaKor"'
+            'VALUE "FileDescription", "Crossonic"' = 'VALUE "FileDescription", "Crossonic VlaKor"'
+            'VALUE "ProductName", "Crossonic"' = 'VALUE "ProductName", "Crossonic VlaKor"'
+          }
+          foreach ($old in $replacements.Keys) {
+            if (-not $rc.Contains($old)) { throw "Windows resource marker not found: $old" }
+            $rc = $rc.Replace($old, $replacements[$old])
+          }
+          Set-Content -Path $rcPath -Value $rc -NoNewline
+
+          $pubspecPath = "pubspec.yaml"
+          $pubspec = Get-Content $pubspecPath -Raw
+          $replacements = [ordered]@{
+            'id: cbe0f7d0-37fc-11f0-a197-6529278abc9e' = 'id: f48e2dd9-9db6-46f2-b23e-31a244d42d72'
+            '  name: Crossonic' = '  name: Crossonic VlaKor'
+            '  publisher: juho05' = '  publisher: VlaKor'
+            '  updates_url: "https://github.com/juho05/crossonic/releases/latest"' = '  updates_url: "https://github.com/VlaK0r/crossonic/releases/latest"'
+          }
+          foreach ($old in $replacements.Keys) {
+            if (-not $pubspec.Contains($old)) { throw "Inno Bundle marker not found: $old" }
+            $pubspec = $pubspec.Replace($old, $replacements[$old])
+          }
+          Set-Content -Path $pubspecPath -Value $pubspec -NoNewline
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Verify executable name expected by Inno Bundle
+        shell: pwsh
+        run: |
+          $expectedExe = "build/windows/x64/runner/Release/crossonic.exe"
+          if (-not (Test-Path -LiteralPath $expectedExe)) {
+            throw "Expected $expectedExe (derived from pubspec.name) was not produced."
+          }
+
+      - name: Build Inno Setup installer
+        run: dart run inno_bundle --no-app --release
+
+      - name: Verify generated installer target and output
+        shell: pwsh
+        run: |
+          $scriptPath = "build/windows/x64/installer/Release/inno-script.iss"
+          if (-not (Test-Path -LiteralPath $scriptPath)) { throw "Inno Setup script was not generated." }
+          $script = Get-Content $scriptPath -Raw
+          if ($script -notmatch '(?i)crossonic\.exe') {
+            throw "Generated installer script does not reference crossonic.exe."
+          }
+          if ($script -match '(?i)CrossonicVlaKor\.exe') {
+            throw "Generated installer script references the wrong CrossonicVlaKor.exe name."
+          }
+          $installer = Get-ChildItem "build/windows/x64/installer/Release" -Filter "*-Installer.exe" -File | Select-Object -First 1
+          if (-not $installer) { throw "Inno Setup installer executable was not generated." }
