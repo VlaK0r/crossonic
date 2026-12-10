@@ -51,7 +51,9 @@ class Scrobbler {
   DateTime? _playingSince;
 
   Timer? _storeCurrentTimer;
-  StreamSubscription<Song?>? _currentSubscription;
+  StreamSubscription<
+    ({Song? current, Song? next, bool currentChanged, bool fromAdvance})
+  >? _currentSubscription;
   StreamSubscription<PlaybackStatus>? _playbackSubscription;
   Future<void> _eventQueue = Future<void>.value();
 
@@ -65,9 +67,18 @@ class Scrobbler {
        _auth = authRepository,
        _playbackManager = playbackManager {
     _auth.addListener(_onAuthChanged);
-    _currentSubscription = playbackManager.queue.current.listen(
-      (song) => _enqueue(() => _onCurrentChanged(song)),
-    );
+    _currentSubscription = playbackManager.queue.currentAndNext.listen((
+      event,
+    ) {
+      if (event.currentChanged) {
+        _enqueue(
+          () => _onCurrentChanged(
+            event.current,
+            fromAdvance: event.fromAdvance,
+          ),
+        );
+      }
+    });
     _playbackSubscription = playbackManager.player.playbackStatus.listen(
       (status) => _enqueue(() => _onPlaybackStatusChanged(status)),
     );
@@ -87,14 +98,15 @@ class Scrobbler {
     });
   }
 
-  Future<void> _onCurrentChanged(Song? song) async {
+  Future<void> _onCurrentChanged(
+    Song? song, {
+    required bool fromAdvance,
+  }) async {
     Log.trace("song change detected: ${song?.title} (${song?.id})");
 
-    // A real queue transition ends the previous session even when the new
-    // item has the same song ID (for example, repeat-one on a one-item queue).
-    final continuePlaying =
-        song != null &&
-        _playbackManager.player.playbackStatus.value == PlaybackStatus.playing;
+    // QueueManager explicitly marks natural player advances. Manual selection
+    // or a remote queue replacement waits for the actual playing event below.
+    final continuePlaying = song != null && fromAdvance;
     await _finishCurrent(continuePlaying: continuePlaying);
     await _submitScrobbles();
 
