@@ -1,7 +1,7 @@
 name: crossonic
 description: "An OpenSubsonic compatible music player with its own server for additional features."
 publish_to: "none"
-version: 0.5.6-beta.2+20
+version: 0.5.6-beta.3+21
 environment:
   sdk: ^3.13.0
 
