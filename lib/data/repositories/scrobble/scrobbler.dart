@@ -98,7 +98,9 @@ class Scrobbler {
     await _finishCurrent(continuePlaying: continuePlaying);
     await _submitScrobbles();
 
-    if (song != null) {
+    // Selecting or loading a track while stopped/paused is not a listen.
+    // The session timestamp is created on the actual playing transition.
+    if (song != null && continuePlaying) {
       await _startCurrent(song);
     }
   }
@@ -451,7 +453,7 @@ class Scrobbler {
             _playbackManager.player.playbackStatus.value ==
             PlaybackStatus.playing;
         _playing = currentlyPlaying;
-        if (_current == null && song != null) {
+        if (_current == null && song != null && currentlyPlaying) {
           await _startCurrent(song);
         } else if (_current != null && _supportsPlaybackReport) {
           if (currentlyPlaying) {
