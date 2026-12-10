@@ -331,6 +331,7 @@ class AuthRepository extends ChangeNotifier {
       Set<int> transcodeOffset = <int>{};
       Set<int> songLyrics = <int>{};
       Set<int> apiKeyAuthentication = <int>{};
+      Set<int> playbackReport = <int>{};
       for (var ext in extensions) {
         switch (ext.name) {
           case "formPost":
@@ -341,6 +342,8 @@ class AuthRepository extends ChangeNotifier {
             songLyrics = ext.versions.toSet();
           case "apiKeyAuthentication":
             apiKeyAuthentication = ext.versions.toSet();
+          case "playbackReport":
+            playbackReport = ext.versions.toSet();
         }
       }
       Log.debug("available OpenSubsonic extensions:\n${extensions.join("\n")}");
@@ -350,6 +353,7 @@ class AuthRepository extends ChangeNotifier {
         transcodeOffset: transcodeOffset,
         songLyrics: songLyrics,
         apiKeyAuthentication: apiKeyAuthentication,
+        playbackReport: playbackReport,
         crossonicVersion: serverFeatures.value.crossonicVersion,
       );
     } else {
