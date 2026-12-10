@@ -45,6 +45,8 @@ import 'package:crossonic/utils/result.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+enum PlaybackReportState { starting, playing, paused, stopped }
+
 enum AlbumListType {
   random,
   newest,
@@ -322,6 +324,30 @@ class SubsonicService {
           ? scrobbles.map((s) => s.listenDuration.inMilliseconds.toString())
           : [],
     }, null);
+  }
+
+  Future<Result<void>> reportPlayback(
+    Connection con, {
+    required String mediaId,
+    required int positionMs,
+    required PlaybackReportState state,
+    double playbackRate = 1,
+    bool ignoreScrobble = false,
+  }) async {
+    return _fetchJson(
+      con,
+      "reportPlayback",
+      {
+        "mediaId": [mediaId],
+        "mediaType": ["song"],
+        "positionMs": [positionMs.toString()],
+        "state": [state.name],
+        "playbackRate": [playbackRate.toString()],
+        "ignoreScrobble": [ignoreScrobble.toString()],
+      },
+      null,
+      forcePost: true,
+    );
   }
 
   Future<Result<ListenBrainzConfigModel>> getListenBrainzConfig(
@@ -900,7 +926,7 @@ class SubsonicService {
           return Result.error(result.error);
         case Ok<http.Response>():
       }
-      return _parseJsonResponse(
+      return await _parseJsonResponse(
         result.value,
         responseKey,
         optionalResponse: optionalResponse,

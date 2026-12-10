@@ -10,7 +10,7 @@ on:
         description: Existing Crossonic VlaKor release tag to add desktop and web builds to
         required: true
         type: string
-        default: vlakor-v0.5.6-beta.2
+        default: vlakor-v0.5.6-beta.3
 
 permissions:
   contents: write
@@ -255,11 +255,11 @@ jobs:
       - name: Prepare separate VlaKor Windows application identity
         shell: pwsh
         run: |
+          # Keep the executable name aligned with pubspec.name (crossonic.exe).
+          # Inno Bundle derives the install/shortcut target from pubspec.name.
           $cmakePath = "windows/CMakeLists.txt"
           $cmake = Get-Content $cmakePath -Raw
-          if (-not $cmake.Contains('set(BINARY_NAME "Crossonic")')) { throw "Windows binary name marker was not found" }
-          $cmake = $cmake.Replace('set(BINARY_NAME "Crossonic")', 'set(BINARY_NAME "CrossonicVlaKor")')
-          Set-Content -Path $cmakePath -Value $cmake -NoNewline
+          if (-not $cmake.Contains('set(BINARY_NAME "Crossonic")')) { throw "Expected pubspec-compatible Windows binary name was not found" }
 
           $mainPath = "windows/runner/main.cpp"
           $main = Get-Content $mainPath -Raw
@@ -273,7 +273,6 @@ jobs:
             'VALUE "CompanyName", "juho05"' = 'VALUE "CompanyName", "VlaKor"'
             'VALUE "FileDescription", "Crossonic"' = 'VALUE "FileDescription", "Crossonic VlaKor"'
             'VALUE "InternalName", "Crossonic"' = 'VALUE "InternalName", "CrossonicVlaKor"'
-            'VALUE "OriginalFilename", "crossonic.exe"' = 'VALUE "OriginalFilename", "CrossonicVlaKor.exe"'
             'VALUE "ProductName", "Crossonic"' = 'VALUE "ProductName", "Crossonic VlaKor"'
           }
           foreach ($old in $replacements.Keys) {
@@ -298,6 +297,15 @@ jobs:
 
       - name: Build Windows release
         run: flutter build windows --release
+
+      - name: Verify Windows executable expected by Inno Bundle
+        shell: pwsh
+        run: |
+          $releaseDir = "build/windows/x64/runner/Release"
+          $expectedExe = Join-Path $releaseDir "crossonic.exe"
+          if (-not (Test-Path -LiteralPath $expectedExe)) {
+            throw "Inno Bundle expects $expectedExe (derived from pubspec.name), but it was not produced."
+          }
 
       - name: Build Windows installer
         run: dart run inno_bundle --no-app --release

@@ -23,6 +23,7 @@ class ServerFeatures {
   final Set<int> transcodeOffset;
   final Set<int> songLyrics;
   final Set<int> apiKeyAuthentication;
+  final Set<int> playbackReport;
   final Version? crossonicVersion;
 
   bool isMinCrossonicVersion(Version min) {
@@ -43,6 +44,7 @@ class ServerFeatures {
     this.transcodeOffset = const {},
     this.songLyrics = const {},
     this.apiKeyAuthentication = const {},
+    this.playbackReport = const {},
     this.crossonicVersion,
   });
 
@@ -57,6 +59,7 @@ class ServerFeatures {
     Set<int>? transcodeOffset,
     Set<int>? songLyrics,
     Set<int>? apiKeyAuthentication,
+    Set<int>? playbackReport,
     required Version? crossonicVersion,
   }) => ServerFeatures(
     isOpenSubsonic: isOpenSubsonic ?? this.isOpenSubsonic,
@@ -69,6 +72,7 @@ class ServerFeatures {
     transcodeOffset: transcodeOffset ?? this.transcodeOffset,
     songLyrics: songLyrics ?? this.songLyrics,
     apiKeyAuthentication: apiKeyAuthentication ?? this.apiKeyAuthentication,
+    playbackReport: playbackReport ?? this.playbackReport,
     crossonicVersion: crossonicVersion,
   );
 
