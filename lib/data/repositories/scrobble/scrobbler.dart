@@ -88,6 +88,10 @@ class Scrobbler {
       _auth.serverFeatures.value.playbackReport.contains(1) &&
       _auth.serverFeatures.value.formPost.contains(1);
 
+  bool get _includeListenDuration =>
+      _auth.serverFeatures.value.isCrossonic ||
+      _auth.serverFeatures.value.playbackReport.contains(1);
+
   void _enqueue(Future<void> Function() action) {
     _eventQueue = _eventQueue.then((_) async {
       try {
@@ -422,9 +426,9 @@ class Scrobbler {
             ),
           ),
           true,
-          // Always send duration_ms; older cached server flags must not hide
-          // this Crossonic extension.
-          true,
+          // Send the Crossonic duration extension only to servers that
+          // advertise Crossonic support (or playbackReport v1).
+          _includeListenDuration,
         );
 
         if (batchResult is Ok) {
@@ -454,7 +458,7 @@ class Scrobbler {
               ),
             ],
             true,
-            true,
+            _includeListenDuration,
           );
           if (result is Ok) {
             await _deleteScrobble(scrobble.songId, scrobble.startTime);
