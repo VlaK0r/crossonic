@@ -24,6 +24,7 @@ class _Scrobble {
   final DateTime time;
   Duration listenDuration;
   final Duration? songDuration;
+  bool reportedToServer = false;
 
   _Scrobble({
     required this.songId,
@@ -91,7 +92,10 @@ class Scrobbler {
 
     // A real queue transition ends the previous session even when the new
     // item has the same song ID (for example, repeat-one on a one-item queue).
-    await _finishCurrent(continuePlaying: song != null && _playing);
+    final continuePlaying =
+        song != null &&
+        _playbackManager.player.playbackStatus.value == PlaybackStatus.playing;
+    await _finishCurrent(continuePlaying: continuePlaying);
     await _submitScrobbles();
 
     if (song != null) {
@@ -112,16 +116,14 @@ class Scrobbler {
 
     if (!_auth.isAuthenticated) return;
 
-    if (_supportsPlaybackReport) {
+    if (_supportsPlaybackReport && _playing) {
       await _reportPlayback(current, PlaybackReportState.starting, Duration.zero);
-      if (_playing) {
-        await _reportPlayback(
-          current,
-          PlaybackReportState.playing,
-          _playbackManager.player.position,
-        );
-      }
-    } else if (_playing) {
+      await _reportPlayback(
+        current,
+        PlaybackReportState.playing,
+        _playbackManager.player.position,
+      );
+    } else if (!_supportsPlaybackReport && _playing) {
       await _submitLegacyNowPlaying(current);
     }
   }
@@ -141,6 +143,13 @@ class Scrobbler {
         }
         final current = _current!;
         if (_supportsPlaybackReport) {
+          if (!current.reportedToServer) {
+            await _reportPlayback(
+              current,
+              PlaybackReportState.starting,
+              _playbackManager.player.position,
+            );
+          }
           await _reportPlayback(
             current,
             PlaybackReportState.playing,
@@ -152,7 +161,9 @@ class Scrobbler {
       case PlaybackStatus.paused:
         await _setPlaying(false);
         final current = _current;
-        if (current != null && _supportsPlaybackReport) {
+        if (current != null &&
+            _supportsPlaybackReport &&
+            current.reportedToServer) {
           await _reportPlayback(
             current,
             PlaybackReportState.paused,
@@ -163,9 +174,9 @@ class Scrobbler {
         await _finishCurrent();
         await _submitScrobbles();
       case PlaybackStatus.loading:
-        // Loading is not a pause or stop. A queue transition will close the
-        // previous session and create the next one.
-        return;
+        // Loading is not a pause or stop, but the old item is no longer
+        // playing. The current-item event will close its session separately.
+        await _setPlaying(false);
     }
   }
 
@@ -250,12 +261,12 @@ class Scrobbler {
     }
   }
 
-  Future<void> _reportPlayback(
+  Future<bool> _reportPlayback(
     _Scrobble scrobble,
     PlaybackReportState state,
     Duration position,
   ) async {
-    if (!_auth.isAuthenticated || !_supportsPlaybackReport) return;
+    if (!_auth.isAuthenticated || !_supportsPlaybackReport) return false;
     final result = await _subsonic.reportPlayback(
       _auth.con,
       mediaId: scrobble.songId,
@@ -271,7 +282,10 @@ class Scrobbler {
         "Failed to report playback state ${state.name}",
         e: result.error,
       );
+      return false;
     }
+    scrobble.reportedToServer = true;
+    return true;
   }
 
   Future<void> _storeCurrent() async {
@@ -440,18 +454,26 @@ class Scrobbler {
         if (_current == null && song != null) {
           await _startCurrent(song);
         } else if (_current != null && _supportsPlaybackReport) {
-          await _reportPlayback(
-            _current!,
-            PlaybackReportState.starting,
-            _playbackManager.player.position,
-          );
-          await _reportPlayback(
-            _current!,
-            currentlyPlaying
-                ? PlaybackReportState.playing
-                : PlaybackReportState.paused,
-            _playbackManager.player.position,
-          );
+          if (currentlyPlaying) {
+            if (!_current!.reportedToServer) {
+              await _reportPlayback(
+                _current!,
+                PlaybackReportState.starting,
+                _playbackManager.player.position,
+              );
+            }
+            await _reportPlayback(
+              _current!,
+              PlaybackReportState.playing,
+              _playbackManager.player.position,
+            );
+          } else if (_current!.reportedToServer) {
+            await _reportPlayback(
+              _current!,
+              PlaybackReportState.paused,
+              _playbackManager.player.position,
+            );
+          }
         } else if (_current != null && currentlyPlaying) {
           await _submitLegacyNowPlaying(_current!);
         }
