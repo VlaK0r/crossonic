@@ -89,8 +89,7 @@ class Scrobbler {
       _auth.serverFeatures.value.formPost.contains(1);
 
   bool get _includeListenDuration =>
-      _auth.serverFeatures.value.isCrossonic ||
-      _auth.serverFeatures.value.playbackReport.contains(1);
+      _auth.serverFeatures.value.isCrossonic;
 
   void _enqueue(Future<void> Function() action) {
     _eventQueue = _eventQueue.then((_) async {
@@ -426,8 +425,8 @@ class Scrobbler {
             ),
           ),
           true,
-          // Send the Crossonic duration extension only to servers that
-          // advertise Crossonic support (or playbackReport v1).
+          // duration_ms is a Crossonic server extension, not part of
+          // standard OpenSubsonic playbackReport.
           _includeListenDuration,
         );
 
