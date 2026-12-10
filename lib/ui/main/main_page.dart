@@ -109,7 +109,12 @@ class _MainPageState extends State<MainPage> {
                   ),
                 ),
                 child: AutoTabsRouter(
-                  routes: const [HomeRoute(), BrowseRoute(), PlaylistsRoute(), StatisticsRoute()],
+                  routes: const [
+                    HomeRoute(),
+                    BrowseRoute(),
+                    PlaylistsRoute(),
+                    if (!kIsWeb) StatisticsRoute(),
+                  ],
                   homeIndex: 0,
                   builder: (context, child) {
                     final tabsRouter = AutoTabsRouter.of(context);
@@ -119,7 +124,7 @@ class _MainPageState extends State<MainPage> {
                         _slidingUpPanelController.close();
                       } catch (_) {}
 
-                      if (index == 4) {
+                      if (index == (kIsWeb ? 3 : 4)) {
                         context.router.push(const SettingsRoute());
                         return;
                       }
@@ -384,11 +389,12 @@ class _MainPageState extends State<MainPage> {
                                                 ),
                                                 label: Text("Playlists"),
                                               ),
-                                              const NavigationRailDestination(
-                                                icon: Icon(Icons.bar_chart),
-                                                selectedIcon: Icon(Icons.bar_chart),
-                                                label: Text("Statistics"),
-                                              ),
+                                              if (!kIsWeb)
+                                                const NavigationRailDestination(
+                                                  icon: Icon(Icons.bar_chart),
+                                                  selectedIcon: Icon(Icons.bar_chart),
+                                                  label: Text("Statistics"),
+                                                ),
                                               const NavigationRailDestination(
                                                 icon: Icon(Icons.settings),
                                                 selectedIcon: Icon(
