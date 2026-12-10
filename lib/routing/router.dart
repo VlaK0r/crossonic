@@ -151,6 +151,12 @@ class AppRouter extends RootStackRouter {
           ],
           restorationId: (match) => match.fullPath,
         ),
+        AutoRoute(
+          path: "statistics",
+          page: StatisticsRoute.page,
+          title: (context, data) => "Statistics",
+          restorationId: (match) => match.fullPath,
+        ),
       ],
     ),
     AutoRoute(

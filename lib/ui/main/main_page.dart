@@ -108,7 +108,7 @@ class _MainPageState extends State<MainPage> {
                   ),
                 ),
                 child: AutoTabsRouter(
-                  routes: const [HomeRoute(), BrowseRoute(), PlaylistsRoute()],
+                  routes: const [HomeRoute(), BrowseRoute(), PlaylistsRoute(), StatisticsRoute()],
                   homeIndex: 0,
                   builder: (context, child) {
                     final tabsRouter = AutoTabsRouter.of(context);
@@ -118,7 +118,7 @@ class _MainPageState extends State<MainPage> {
                         _slidingUpPanelController.close();
                       } catch (_) {}
 
-                      if (index == 3) {
+                      if (index == 4) {
                         context.router.push(const SettingsRoute());
                         return;
                       }
@@ -128,6 +128,7 @@ class _MainPageState extends State<MainPage> {
                           0 => "HomeRoute",
                           1 => "BrowseRoute",
                           2 => "PlaylistsRoute",
+                          3 => "StatisticsRoute",
                           _ => "",
                         };
                         final router = tabsRouter.childControllers.firstWhere(
@@ -383,6 +384,11 @@ class _MainPageState extends State<MainPage> {
                                                 label: Text("Playlists"),
                                               ),
                                               const NavigationRailDestination(
+                                                icon: Icon(Icons.bar_chart_outlined),
+                                                selectedIcon: Icon(Icons.bar_chart),
+                                                label: Text("Statistics"),
+                                              ),
+                                              const NavigationRailDestination(
                                                 icon: Icon(Icons.settings),
                                                 selectedIcon: Icon(
                                                   Icons.settings,
@@ -445,6 +451,14 @@ class _MainPageState extends State<MainPage> {
                                                                 .queue_music_outlined,
                                                     ),
                                                     label: "Playlists",
+                                                  ),
+                                                  BottomNavigationBarItem(
+                                                    icon: Icon(
+                                                      tabsRouter.activeIndex == 3
+                                                          ? Icons.bar_chart
+                                                          : Icons.bar_chart_outlined,
+                                                    ),
+                                                    label: "Statistics",
                                                   ),
                                                 ],
                                               )

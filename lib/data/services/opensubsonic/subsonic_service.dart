@@ -31,6 +31,9 @@ import 'package:crossonic/data/services/opensubsonic/models/playlist_model.dart'
 import 'package:crossonic/data/services/opensubsonic/models/queue_sync_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/playlists_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/random_songs_model.dart';
+import 'package:crossonic/data/services/opensubsonic/models/recap_model.dart';
+import 'package:crossonic/data/services/opensubsonic/models/server_stats_model.dart';
+import 'package:crossonic/data/services/opensubsonic/models/top_songs_recap_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/scan_status_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/search_result3_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/server_info.dart';
@@ -415,6 +418,42 @@ class SubsonicService {
     return await _fetchJson(con, "crossonic/deleteQueue", {
       "id": [id],
     }, null);
+  }
+
+  Future<Result<RecapModel>> getRecap(
+    Connection con,
+    int year,
+  ) async {
+    return _fetchObject(
+      con,
+      "crossonic/getRecap",
+      {"year": [year.toString()]},
+      RecapModel.fromJson,
+      "recap",
+    );
+  }
+
+  Future<Result<TopSongsRecapModel>> getTopSongsRecap(
+    Connection con,
+    int year,
+  ) async {
+    return _fetchObject(
+      con,
+      "crossonic/getTopSongsRecap",
+      {"year": [year.toString()]},
+      TopSongsRecapModel.fromJson,
+      "topSongsRecap",
+    );
+  }
+
+  Future<Result<ServerStatsModel>> getServerStats(Connection con) async {
+    return _fetchObject(
+      con,
+      "crossonic/getServerStats",
+      {},
+      ServerStatsModel.fromJson,
+      "serverStats",
+    );
   }
 
   Future<Result<ScanStatusModel>> startScan(
