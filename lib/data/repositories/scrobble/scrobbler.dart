@@ -148,7 +148,9 @@ class Scrobbler {
             ),
           ),
           true,
-          _auth.serverFeatures.value.isCrossonic,
+          // Always send listen duration. Older cached server-feature data must
+          // not suppress the Crossonic duration extension for this submission.
+          true,
         );
         if (result is Err) {
           if (result.error is ConnectionException) {
@@ -166,7 +168,8 @@ class Scrobbler {
                 ),
               ],
               true,
-              _auth.serverFeatures.value.isCrossonic,
+              // Keep the retry path identical to the batch submission path.
+              true,
             );
             if (r is Ok) {
               success = true;
