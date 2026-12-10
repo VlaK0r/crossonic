@@ -12,6 +12,9 @@ on:
       - "lib/ui/statistics/**"
       - "lib/ui/main/main_page.dart"
       - "lib/routing/router.dart"
+      - "pubspec.yaml"
+      - "windows/**"
+      - ".github/workflows/release-vlakor-desktop-web.yml"
       - ".github/actions/flutter-setup/action.yml"
       - ".github/workflows/validate-statistics.yml"
 
