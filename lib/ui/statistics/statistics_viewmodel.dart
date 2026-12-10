@@ -2,6 +2,7 @@ import 'package:crossonic/data/repositories/subsonic/subsonic_repository.dart';
 import 'package:crossonic/data/services/opensubsonic/models/recap_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/server_stats_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/top_songs_recap_model.dart';
+import 'package:crossonic/utils/result.dart';
 import 'package:flutter/foundation.dart';
 
 class StatisticsViewModel extends ChangeNotifier {
@@ -14,8 +15,7 @@ class StatisticsViewModel extends ChangeNotifier {
   TopSongsRecapModel? topSongs;
   ServerStatsModel? serverStats;
 
-  StatisticsViewModel({required SubsonicRepository repository})
-      : _repository = repository;
+  StatisticsViewModel(this._repository);
 
   Future<void> load() async {
     loading = true;

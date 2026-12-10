@@ -20,9 +20,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
   @override
   void initState() {
     super.initState();
-    _viewModel = StatisticsViewModel(
-      repository: context.read<SubsonicRepository>(),
-    );
+    _viewModel = StatisticsViewModel(context.read<SubsonicRepository>());
     _viewModel.load();
   }
 

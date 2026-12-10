@@ -54,7 +54,6 @@ jobs:
             lib/data/services/opensubsonic/models/recap_model.dart \
             lib/data/services/opensubsonic/models/top_songs_recap_model.dart \
             lib/data/services/opensubsonic/models/server_stats_model.dart \
-            lib/data/services/opensubsonic/subsonic_service.dart \
             lib/data/repositories/subsonic/subsonic_repository.dart \
             lib/ui/statistics \
             lib/ui/main/main_page.dart \
