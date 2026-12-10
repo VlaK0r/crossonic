@@ -22,6 +22,7 @@ import 'package:crossonic/ui/main/now_playing/now_playing_expanded.dart';
 import 'package:crossonic/ui/main/now_playing/now_playing_viewmodel.dart';
 import 'package:crossonic/ui/main/queue_fab.dart';
 import 'package:crossonic/version_checker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:predictive_transition/predictive_transition.dart';
 import 'package:provider/provider.dart';
@@ -108,7 +109,12 @@ class _MainPageState extends State<MainPage> {
                   ),
                 ),
                 child: AutoTabsRouter(
-                  routes: const [HomeRoute(), BrowseRoute(), PlaylistsRoute()],
+                  routes: const [
+                    HomeRoute(),
+                    BrowseRoute(),
+                    PlaylistsRoute(),
+                    if (!kIsWeb) StatisticsRoute(),
+                  ],
                   homeIndex: 0,
                   builder: (context, child) {
                     final tabsRouter = AutoTabsRouter.of(context);
@@ -118,7 +124,7 @@ class _MainPageState extends State<MainPage> {
                         _slidingUpPanelController.close();
                       } catch (_) {}
 
-                      if (index == 3) {
+                      if (index == (kIsWeb ? 3 : 4)) {
                         context.router.push(const SettingsRoute());
                         return;
                       }
@@ -128,6 +134,7 @@ class _MainPageState extends State<MainPage> {
                           0 => "HomeRoute",
                           1 => "BrowseRoute",
                           2 => "PlaylistsRoute",
+                          3 => "StatisticsRoute",
                           _ => "",
                         };
                         final router = tabsRouter.childControllers.firstWhere(
@@ -382,6 +389,12 @@ class _MainPageState extends State<MainPage> {
                                                 ),
                                                 label: Text("Playlists"),
                                               ),
+                                              if (!kIsWeb)
+                                                const NavigationRailDestination(
+                                                  icon: Icon(Icons.bar_chart),
+                                                  selectedIcon: Icon(Icons.bar_chart),
+                                                  label: Text("Statistics"),
+                                                ),
                                               const NavigationRailDestination(
                                                 icon: Icon(Icons.settings),
                                                 selectedIcon: Icon(
@@ -446,6 +459,11 @@ class _MainPageState extends State<MainPage> {
                                                     ),
                                                     label: "Playlists",
                                                   ),
+                                                  if (!kIsWeb)
+                                                    const BottomNavigationBarItem(
+                                                      icon: Icon(Icons.bar_chart),
+                                                      label: "Statistics",
+                                                    ),
                                                 ],
                                               )
                                             : null,

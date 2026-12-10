@@ -12,6 +12,7 @@ import 'package:crossonic/routing/auth_guard.dart';
 import 'package:crossonic/routing/main_toplevel_guard.dart';
 import 'package:crossonic/routing/router.gr.dart';
 import 'package:crossonic/system_integration.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_system_integration/flutter_system_integration.dart';
 
 @AutoRouterConfig(replaceInRouteName: 'Screen|Page,Route')
@@ -149,6 +150,13 @@ class AppRouter extends RootStackRouter {
             ),
             ..._childRoutes,
           ],
+          restorationId: (match) => match.fullPath,
+        ),
+        if (!kIsWeb)
+        AutoRoute(
+          path: "statistics",
+          page: StatisticsRoute.page,
+          title: (context, data) => "Statistics",
           restorationId: (match) => match.fullPath,
         ),
       ],

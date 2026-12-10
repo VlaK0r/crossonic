@@ -28,6 +28,9 @@ import 'package:crossonic/data/services/opensubsonic/exceptions.dart';
 import 'package:crossonic/data/services/opensubsonic/models/albumid3_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/artistid3_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/random_songs_model.dart';
+import 'package:crossonic/data/services/opensubsonic/models/recap_model.dart';
+import 'package:crossonic/data/services/opensubsonic/models/server_stats_model.dart';
+import 'package:crossonic/data/services/opensubsonic/models/top_songs_recap_model.dart';
 import 'package:crossonic/data/services/opensubsonic/subsonic_service.dart';
 import 'package:crossonic/utils/result.dart';
 
@@ -262,6 +265,18 @@ class SubsonicRepository {
     return Result.ok(
       ListenBrainzConfig.fromListenBrainzConfigModel(result.value),
     );
+  }
+
+  Future<Result<RecapModel>> getRecap(int year) {
+    return _service.getRecap(_auth.con, year);
+  }
+
+  Future<Result<TopSongsRecapModel>> getTopSongsRecap(int year) {
+    return _service.getTopSongsRecap(_auth.con, year);
+  }
+
+  Future<Result<ServerStatsModel>> getServerStats() {
+    return _service.getServerStats(_auth.con);
   }
 
   Future<Result<ScanStatus>> startScan({bool fullScan = false}) async {
