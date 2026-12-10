@@ -9,6 +9,8 @@ on:
       - "lib/data/services/opensubsonic/subsonic_service.dart"
       - "lib/data/repositories/subsonic/subsonic_repository.dart"
       - "lib/data/repositories/scrobble/scrobbler.dart"
+      - "lib/data/repositories/auth/models/server_features.dart"
+      - "lib/data/repositories/auth/auth_repository.dart"
       - "lib/ui/statistics/**"
       - "lib/ui/main/main_page.dart"
       - "lib/routing/router.dart"
@@ -60,6 +62,9 @@ jobs:
             lib/data/services/opensubsonic/models/server_stats_model.dart \
             lib/data/repositories/subsonic/subsonic_repository.dart \
             lib/data/repositories/scrobble/scrobbler.dart \
+            lib/data/repositories/auth/models/server_features.dart \
+            lib/data/repositories/auth/auth_repository.dart \
+            lib/data/services/opensubsonic/subsonic_service.dart \
             lib/ui/statistics \
             lib/ui/main/main_page.dart \
             lib/routing/router.dart
