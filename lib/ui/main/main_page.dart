@@ -130,15 +130,21 @@ class _MainPageState extends State<MainPage> {
                       }
 
                       if (index == tabsRouter.activeIndex) {
+                        // StatisticsRoute is a page directly hosted by the
+                        // tabs router, not a nested tab stack. Only the Home,
+                        // Browse and Playlists tabs have child stacks to pop.
+                        if (index == 3) return;
+
                         final routeName = switch (index) {
                           0 => "HomeRoute",
                           1 => "BrowseRoute",
                           2 => "PlaylistsRoute",
-                          3 => "StatisticsRoute",
                           _ => "",
                         };
                         final router = tabsRouter.childControllers.firstWhere(
-                          (c) => c.stack.first.name == routeName,
+                          (c) =>
+                              c.stack.isNotEmpty &&
+                              c.stack.first.name == routeName,
                         );
                         while (router.canPop()) {
                           await router.maybePop();
