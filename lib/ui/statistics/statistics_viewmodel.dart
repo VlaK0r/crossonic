@@ -1,3 +1,4 @@
+import 'package:crossonic/data/repositories/logger/log.dart';
 import 'package:crossonic/data/repositories/subsonic/subsonic_repository.dart';
 import 'package:crossonic/data/services/opensubsonic/models/recap_model.dart';
 import 'package:crossonic/data/services/opensubsonic/models/server_stats_model.dart';
@@ -22,20 +23,42 @@ class StatisticsViewModel extends ChangeNotifier {
     error = null;
     notifyListeners();
 
-    final recapResult = await _repository.getRecap(year);
+    final requestedYear = year;
+    Log.debug("Loading listening statistics for $requestedYear");
+
+    final recapResult = await _repository.getRecap(requestedYear);
     switch (recapResult) {
       case Ok<RecapModel>(:final value):
         recap = value;
+        Log.debug(
+          "Loaded recap for $requestedYear: "
+          "durationMs=${value.totalDurationMs}, "
+          "songs=${value.songCount}, albums=${value.albumCount}, "
+          "artists=${value.artistCount}",
+        );
       case Err<RecapModel>():
         error = "Could not load listening statistics.";
+        Log.error(
+          "Failed to load recap for $requestedYear",
+          e: recapResult.error,
+        );
     }
 
-    final topSongsResult = await _repository.getTopSongsRecap(year);
+    final topSongsResult = await _repository.getTopSongsRecap(
+      requestedYear,
+    );
     switch (topSongsResult) {
       case Ok<TopSongsRecapModel>(:final value):
         topSongs = value;
+        Log.debug(
+          "Loaded top songs for $requestedYear: ${value.songs.length} entries",
+        );
       case Err<TopSongsRecapModel>():
         topSongs = null;
+        Log.error(
+          "Failed to load top songs for $requestedYear",
+          e: topSongsResult.error,
+        );
     }
 
     // A 403 response means the current account is not a server administrator.
@@ -44,8 +67,14 @@ class StatisticsViewModel extends ChangeNotifier {
     switch (serverResult) {
       case Ok<ServerStatsModel>(:final value):
         serverStats = value;
+        Log.debug(
+          "Loaded server statistics: version=${value.version}, "
+          "songs=${value.songCount}, users=${value.userCount}",
+        );
       case Err<ServerStatsModel>():
         serverStats = null;
+        // Non-admin accounts are expected to receive 403 here.
+        Log.debug("Server statistics are unavailable: ${serverResult.error}");
     }
 
     loading = false;
