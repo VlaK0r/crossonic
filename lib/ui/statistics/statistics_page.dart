@@ -281,6 +281,7 @@ String _formatDuration(int milliseconds) {
   final duration = Duration(milliseconds: milliseconds);
   final hours = duration.inHours;
   final minutes = duration.inMinutes.remainder(60);
+  if (milliseconds <= 0) return "Not recorded";
   if (hours == 0 && minutes == 0) return "${duration.inSeconds} s";
   if (hours == 0) return "$minutes min";
   return minutes == 0 ? "$hours h" : "$hours h $minutes min";
