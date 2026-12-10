@@ -178,6 +178,7 @@ class Scrobbler {
         } else {
           await _submitLegacyNowPlaying(current);
         }
+        return;
       case PlaybackStatus.paused:
         await _setPlaying(false);
         final current = _current;
@@ -190,13 +191,16 @@ class Scrobbler {
             _playbackManager.player.position,
           );
         }
+        return;
       case PlaybackStatus.stopped:
         await _finishCurrent();
         await _submitScrobbles();
+        return;
       case PlaybackStatus.loading:
         // Loading is not a pause or stop, but the old item is no longer
         // playing. The current-item event will close its session separately.
         await _setPlaying(false);
+        return;
     }
   }
 
