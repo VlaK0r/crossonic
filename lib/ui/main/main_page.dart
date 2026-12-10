@@ -452,14 +452,11 @@ class _MainPageState extends State<MainPage> {
                                                     ),
                                                     label: "Playlists",
                                                   ),
-                                                  BottomNavigationBarItem(
-                                                    icon: Icon(
-                                                      tabsRouter.activeIndex == 3
-                                                          ? Icons.bar_chart
-                                                          : Icons.bar_chart,
+                                                  if (!kIsWeb)
+                                                    const BottomNavigationBarItem(
+                                                      icon: Icon(Icons.bar_chart),
+                                                      label: "Statistics",
                                                     ),
-                                                    label: "Statistics",
-                                                  ),
                                                 ],
                                               )
                                             : null,
