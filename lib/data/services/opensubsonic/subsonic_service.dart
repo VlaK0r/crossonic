@@ -926,7 +926,7 @@ class SubsonicService {
           return Result.error(result.error);
         case Ok<http.Response>():
       }
-      return _parseJsonResponse(
+      return await _parseJsonResponse(
         result.value,
         responseKey,
         optionalResponse: optionalResponse,
