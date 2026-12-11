@@ -138,7 +138,7 @@ class AudioPlayerAndroid extends AudioPlayer {
       if (next != null)
         "next": await _songToMap(
           next,
-          replayGain: nextReplayGain,
+          replayGain: this.nextReplayGain,
         ),
     });
     positionDiscontinuity.add(pos);
