@@ -58,6 +58,22 @@ abstract class AudioPlayer {
 
   bool get supportsFilePlayback => false;
 
+  /// True when ReplayGain is attached to each media item and applied by the
+  /// native player at the exact media-item transition.
+  bool get appliesReplayGainPerTrack => false;
+
+  double _currentReplayGain = 1;
+  double _nextReplayGain = 1;
+
+  double get currentReplayGain => _currentReplayGain;
+  double get nextReplayGain => _nextReplayGain;
+
+  /// Keeps the value used by the currently selected song in sync when the
+  /// ReplayGain settings change without replacing the current media item.
+  void rememberCurrentReplayGain(double replayGain) {
+    _currentReplayGain = replayGain;
+  }
+
   ValueNotifier<Song?> currentSong = ValueNotifier(null);
   ValueNotifier<Song?> nextSong = ValueNotifier(null);
 
@@ -81,9 +97,11 @@ abstract class AudioPlayer {
         currentSong.value!,
         next: nextSong.value,
         pos: await position,
+        currentReplayGain: _currentReplayGain,
+        nextReplayGain: _nextReplayGain,
       );
     } else if (nextSong.value != null) {
-      await setNext(nextSong.value);
+      await setNext(nextSong.value, replayGain: _nextReplayGain);
     }
   }
 
@@ -106,13 +124,22 @@ abstract class AudioPlayer {
 
   Future<void> setVolume(double volume);
 
-  Future<void> applyReplayGain(double replayGain);
+  Future<void> applyReplayGain(double replayGain, {String? songId});
 
   Future<void> setCurrent(
     Song current, {
     required Song? next,
     Duration pos = Duration.zero,
+    double? currentReplayGain,
+    double? nextReplayGain,
   }) async {
+    final sameCurrent = currentSong.value?.id == current.id;
+    final sameNext = nextSong.value?.id == next?.id;
+    _currentReplayGain =
+        currentReplayGain ?? (sameCurrent ? _currentReplayGain : 1);
+    _nextReplayGain = next == null
+        ? 1
+        : nextReplayGain ?? (sameNext ? _nextReplayGain : 1);
     currentSong.value = current;
     nextSong.value = next;
     _currentIsLocalFile = _isLocalFile(current);
@@ -120,7 +147,11 @@ abstract class AudioPlayer {
     _canSeek = _format == "raw" || _currentIsLocalFile;
   }
 
-  Future<void> setNext(Song? next) async {
+  Future<void> setNext(Song? next, {double? replayGain}) async {
+    final sameNext = nextSong.value?.id == next?.id;
+    _nextReplayGain = next == null
+        ? 1
+        : replayGain ?? (sameNext ? _nextReplayGain : 1);
     nextSong.value = next;
     _nextIsLocalFile = _isLocalFile(next);
     _nextCanSeek = _format == "raw" || _nextIsLocalFile;
@@ -136,6 +167,8 @@ abstract class AudioPlayer {
 
   @protected
   void advance() {
+    _currentReplayGain = _nextReplayGain;
+    _nextReplayGain = 1;
     currentSong.value = nextSong.value;
     nextSong.value = null;
     _canSeek = _nextCanSeek;
