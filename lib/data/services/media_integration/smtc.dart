@@ -46,16 +46,16 @@ class SMTCIntegration implements MediaIntegration {
       await smtc.SMTCWindows.initialize();
 
       _smtc = smtc.SMTCWindows(
-      enabled: true,
-      config: const smtc.SMTCConfig(
-        fastForwardEnabled: true,
-        nextEnabled: true,
-        pauseEnabled: true,
-        playEnabled: true,
-        rewindEnabled: true,
-        prevEnabled: true,
-        stopEnabled: true,
-      ),
+        enabled: true,
+        config: const smtc.SMTCConfig(
+          fastForwardEnabled: true,
+          nextEnabled: true,
+          pauseEnabled: true,
+          playEnabled: true,
+          rewindEnabled: true,
+          prevEnabled: true,
+          stopEnabled: true,
+        ),
       );
 
       _initialized = true;
@@ -76,26 +76,26 @@ class SMTCIntegration implements MediaIntegration {
       }
 
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-      _smtc.buttonPressStream.listen((event) async {
-        Log.debug("received SMTC action: ${event.name}");
-        switch (event) {
-          case smtc.PressedButton.play:
-            await onPlay();
-          case smtc.PressedButton.pause:
-            await onPause();
-          case smtc.PressedButton.stop:
-            await onStop();
-          case smtc.PressedButton.next:
-            await onPlayNext();
-          case smtc.PressedButton.previous:
-            await onPlayPrev();
-          default:
-            break;
-        }
-      });
-      _smtc.repeatModeChangeStream.listen((mode) async {
-        await onLoopChanged(mode == smtc.RepeatMode.list);
-      });
+        _smtc.buttonPressStream.listen((event) async {
+          Log.debug("received SMTC action: ${event.name}");
+          switch (event) {
+            case smtc.PressedButton.play:
+              await onPlay();
+            case smtc.PressedButton.pause:
+              await onPause();
+            case smtc.PressedButton.stop:
+              await onStop();
+            case smtc.PressedButton.next:
+              await onPlayNext();
+            case smtc.PressedButton.previous:
+              await onPlayPrev();
+            default:
+              break;
+          }
+        });
+        _smtc.repeatModeChangeStream.listen((mode) async {
+          await onLoopChanged(mode == smtc.RepeatMode.list);
+        });
       });
     } finally {
       _initializing = false;
