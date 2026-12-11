@@ -53,6 +53,8 @@ class PlaybackManager {
 
   final QueuePrefetcher _prefetcher;
 
+  Future<void> _authChangeFuture = Future<void>.value();
+
   PlaybackManager({
     required QueueManager queueManager,
     required PlayerManager playerManager,
@@ -76,7 +78,14 @@ class PlaybackManager {
     _auth.addListener(_onAuthChanged);
     _onAuthChanged();
 
-    _queue.currentAndNext.listen(_onCurrentOrNextChanged);
+    // The local player needs its server URLs and playback capabilities before
+    // setCurrent/setNext can safely run. Keep queue changes behind auth setup.
+    _queue.currentAndNext
+        .asyncMap((event) async {
+          await _waitForAuthInitialization();
+          await _onCurrentOrNextChanged(event);
+        })
+        .listen((_) {});
 
     _settings.transcoding.addListener(_onTranscodingChanged);
     _settings.replayGain.addListener(_applyReplayGain);
@@ -296,7 +305,19 @@ class PlaybackManager {
 
   bool? _wasAuthenticated;
 
-  Future<void> _onAuthChanged() async {
+  void _onAuthChanged() {
+    _authChangeFuture = _authChangeFuture.then((_) => _handleAuthChanged());
+  }
+
+  Future<void> _waitForAuthInitialization() async {
+    while (true) {
+      final pendingAuthChange = _authChangeFuture;
+      await pendingAuthChange;
+      if (identical(pendingAuthChange, _authChangeFuture)) return;
+    }
+  }
+
+  Future<void> _handleAuthChanged() async {
     if (_auth.isAuthenticated) {
       if (_wasAuthenticated != true) {
         if (_wasAuthenticated == false) {

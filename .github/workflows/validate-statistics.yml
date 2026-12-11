@@ -1,4 +1,4 @@
-name: Validate statistics page
+name: Validate client changes
 
 on:
   pull_request:
@@ -14,6 +14,8 @@ on:
       - "lib/ui/statistics/**"
       - "lib/ui/main/main_page.dart"
       - "lib/routing/router.dart"
+      - "lib/data/repositories/audio/**"
+      - "lib/data/services/media_integration/**"
       - "pubspec.yaml"
       - "windows/**"
       - ".github/workflows/release-vlakor-desktop-web.yml"
@@ -24,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: statistics-validation-${{ github.event.pull_request.number }}
+  group: client-validation-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 env:
@@ -54,7 +56,7 @@ jobs:
       - name: Set up Flutter and generate code
         uses: ./.github/actions/flutter-setup
 
-      - name: Analyze statistics implementation
+      - name: Analyze client implementation
         run: |
           flutter analyze --no-pub \
             lib/data/services/opensubsonic/models/recap_model.dart \
@@ -67,7 +69,9 @@ jobs:
             lib/data/services/opensubsonic/subsonic_service.dart \
             lib/ui/statistics \
             lib/ui/main/main_page.dart \
-            lib/routing/router.dart
+            lib/routing/router.dart \
+            lib/data/repositories/audio \
+            lib/data/services/media_integration
 
       - name: Run Flutter tests
         run: flutter test --no-pub

@@ -16,7 +16,15 @@ import 'package:smtc_windows/smtc_windows.dart' as smtc;
 
 class SMTCIntegration implements MediaIntegration {
   bool _initialized = false;
+  bool _initializing = false;
   late final smtc.SMTCWindows _smtc;
+
+  // Keep the latest updates received while the native SMTC object starts up.
+  Song? _pendingSong;
+  Uri? _pendingCoverArt;
+  bool _hasPendingMediaUpdate = false;
+  PlaybackStatus? _pendingPlaybackState;
+  bool? _pendingLoop;
 
   @override
   Future<void> ensureInitialized({
@@ -31,51 +39,81 @@ class SMTCIntegration implements MediaIntegration {
     required Future<void> Function() onVolumeUp,
     required Future<void> Function() onVolumeDown,
   }) async {
-    if (_initialized) return;
-    _initialized = true;
+    if (_initialized || _initializing) return;
+    _initializing = true;
 
-    Log.debug("initializing SMTC...");
-    await smtc.SMTCWindows.initialize();
+    try {
+      Log.debug("initializing SMTC...");
+      await smtc.SMTCWindows.initialize();
 
-    _smtc = smtc.SMTCWindows(
-      enabled: true,
-      config: const smtc.SMTCConfig(
-        fastForwardEnabled: true,
-        nextEnabled: true,
-        pauseEnabled: true,
-        playEnabled: true,
-        rewindEnabled: true,
-        prevEnabled: true,
-        stopEnabled: true,
-      ),
-    );
+      _smtc = smtc.SMTCWindows(
+        enabled: true,
+        config: const smtc.SMTCConfig(
+          fastForwardEnabled: true,
+          nextEnabled: true,
+          pauseEnabled: true,
+          playEnabled: true,
+          rewindEnabled: true,
+          prevEnabled: true,
+          stopEnabled: true,
+        ),
+      );
 
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      _smtc.buttonPressStream.listen((event) async {
-        Log.debug("received SMTC action: ${event.name}");
-        switch (event) {
-          case smtc.PressedButton.play:
-            await onPlay();
-          case smtc.PressedButton.pause:
-            await onPause();
-          case smtc.PressedButton.stop:
-            await onStop();
-          case smtc.PressedButton.next:
-            await onPlayNext();
-          case smtc.PressedButton.previous:
-            await onPlayPrev();
-          default:
-            break;
-        }
+      _initialized = true;
+
+      // PlaybackManager can emit these updates before native initialization
+      // finishes. Apply the latest values now that _smtc is ready.
+      if (_hasPendingMediaUpdate) {
+        updateMedia(_pendingSong, _pendingCoverArt);
+        _hasPendingMediaUpdate = false;
+      }
+      final pendingPlaybackState = _pendingPlaybackState;
+      _pendingPlaybackState = null;
+      if (pendingPlaybackState != null) {
+        updatePlaybackState(pendingPlaybackState);
+      }
+      final pendingLoop = _pendingLoop;
+      _pendingLoop = null;
+      if (pendingLoop != null) {
+        updateLoop(pendingLoop);
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        _smtc.buttonPressStream.listen((event) async {
+          Log.debug("received SMTC action: ${event.name}");
+          switch (event) {
+            case smtc.PressedButton.play:
+              await onPlay();
+            case smtc.PressedButton.pause:
+              await onPause();
+            case smtc.PressedButton.stop:
+              await onStop();
+            case smtc.PressedButton.next:
+              await onPlayNext();
+            case smtc.PressedButton.previous:
+              await onPlayPrev();
+            default:
+              break;
+          }
+        });
+        _smtc.repeatModeChangeStream.listen((mode) async {
+          await onLoopChanged(mode == smtc.RepeatMode.list);
+        });
       });
-      _smtc.repeatModeChangeStream.listen((mode) async {
-        await onLoopChanged(mode == smtc.RepeatMode.list);
-      });
-    });
+    } finally {
+      _initializing = false;
+    }
   }
 
   @override
   void updateMedia(Song? song, Uri? coverArt) {
+    if (!_initialized) {
+      _pendingSong = song;
+      _pendingCoverArt = coverArt;
+      _hasPendingMediaUpdate = true;
+      return;
+    }
+
     Log.trace(
       "setting SMTC media to song ${song?.id} with cover: ${SubsonicService.sanitizeUrl(coverArt)}",
     );
@@ -95,6 +133,11 @@ class SMTCIntegration implements MediaIntegration {
 
   @override
   void updatePlaybackState(PlaybackStatus status) {
+    if (!_initialized) {
+      _pendingPlaybackState = status;
+      return;
+    }
+
     Log.trace("setting SMTC playback state to ${status.name}");
     switch (status) {
       case PlaybackStatus.playing:
@@ -121,6 +164,11 @@ class SMTCIntegration implements MediaIntegration {
 
   @override
   void updateLoop(bool loop) {
+    if (!_initialized) {
+      _pendingLoop = loop;
+      return;
+    }
+
     _smtc.setRepeatMode(loop ? smtc.RepeatMode.list : smtc.RepeatMode.none);
   }
 }
