@@ -411,6 +411,16 @@ public class CrossonicPlayer implements Player {
             result.success(null);
             return;
         }
+        final String songId = call.argument("songId");
+        if (songId != null) {
+            final MediaItem currentMediaItem = androidPlayer.getCurrentMediaItem();
+            if (currentMediaItem == null || !songId.equals(currentMediaItem.mediaId)) {
+                CLog.trace("CrossonicPlayer.handleApplyReplayGain",
+                        "Ignoring stale ReplayGain update for " + songId, null);
+                result.success(null);
+                return;
+            }
+        }
         //noinspection DataFlowIssue
         replayGain = ((Number) call.argument("replayGain")).doubleValue();
         updatePlayerVolume();
@@ -1226,6 +1236,22 @@ public class CrossonicPlayer implements Player {
         @Override
         public void onMediaItemTransition(
                 @Nullable MediaItem mediaItem, @MediaItemTransitionReason int reason) {
+            if (enabled) {
+                double nextReplayGain = 1.0;
+                if (mediaItem != null
+                        && mediaItem.mediaMetadata.extras != null
+                        && mediaItem.mediaMetadata.extras.containsKey(Mappings.EXTRA_REPLAY_GAIN)) {
+                    nextReplayGain = mediaItem.mediaMetadata.extras.getDouble(Mappings.EXTRA_REPLAY_GAIN);
+                }
+                // Apply the gain synchronously on the ExoPlayer transition callback.
+                // The next item's gain was attached while it was preloaded, so this
+                // does not wait for the Flutter queue/MethodChannel round trip.
+                replayGain = nextReplayGain;
+                updatePlayerVolume();
+                CLog.debug("CrossonicPlayer.PlayerListener.onMediaItemTransition",
+                        "Applied per-track ReplayGain " + replayGain + " for "
+                                + (mediaItem == null ? "no media item" : mediaItem.mediaId), null);
+            }
             if (reason == MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == MEDIA_ITEM_TRANSITION_REASON_SEEK) {
                 positionOffsetMs = 0;
                 FlutterIntegration.sendEvent("advance", null);
