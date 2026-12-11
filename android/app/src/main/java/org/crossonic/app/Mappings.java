@@ -26,6 +26,8 @@ import java.util.stream.Collectors;
 import static androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER;
 
 public class Mappings {
+    public static final String EXTRA_REPLAY_GAIN = "org.crossonic.app.REPLAY_GAIN";
+
     public static LibraryResult<ImmutableList<MediaItem>> buildLibraryResultMediaItemsFromMsg(Map<Object, Object> msg) {
         final int resultCode = ((Number) msg.get("resultCode")).intValue();
         if (resultCode != LibraryResult.RESULT_SUCCESS) {
@@ -80,6 +82,10 @@ public class Mappings {
         }
 
         final var metadataBuilder = new MediaMetadata.Builder();
+        final var extras = new Bundle();
+        if (msg.containsKey("replayGain")) {
+            extras.putDouble(EXTRA_REPLAY_GAIN, ((Number) msg.get("replayGain")).doubleValue());
+        }
         if (msg.containsKey("browsable")) {
             metadataBuilder.setIsBrowsable((boolean) msg.get("browsable"));
         }
@@ -123,7 +129,6 @@ public class Mappings {
             metadataBuilder.setArtworkUri(Uri.parse((String) msg.get("artworkContentUri")));
         }
         if (msg.containsKey("contentStyle")) {
-            final var extras = new Bundle();
             switch ((String) msg.get("contentStyle")) {
                 case "list":
                     extras.putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM);
@@ -134,6 +139,8 @@ public class Mappings {
                     extras.putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM);
                     break;
             }
+        }
+        if (!extras.isEmpty()) {
             metadataBuilder.setExtras(extras);
         }
 
