@@ -321,9 +321,11 @@ class PlaybackManager {
       return;
     }
 
-    // Android applies the gain carried by each MediaItem in its transition
-    // callback. Other players still need their global gain updated on advance.
-    if (event.currentChanged && !_player.appliesReplayGainPerTrack) {
+    // Android applies the preloaded gain in its native transition callback.
+    // Reapply after an advance as well: it corrects a transition that raced a
+    // ReplayGain settings change while the next item was being prepared.
+    if (event.currentChanged &&
+        (!_player.appliesReplayGainPerTrack || event.fromAdvance)) {
       await _player.applyReplayGain(currentGain);
       if (generation != _replayGainGeneration) return;
     }
