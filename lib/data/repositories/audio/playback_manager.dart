@@ -394,21 +394,8 @@ class PlaybackManager {
     Song? next,
   }) {
     final settings = _settings.replayGain;
-    var mode = settings.mode;
+    final mode = settings.mode;
     if (mode == ReplayGainMode.disabled) return 1;
-
-    if (mode == ReplayGainMode.auto) {
-      mode = ReplayGainMode.track;
-      if (media.album != null) {
-        final previousIsSameAlbum =
-            previous == null || previous.album?.id == media.album!.id;
-        final nextIsSameAlbum =
-            next == null || next.album?.id == media.album!.id;
-        if (previousIsSameAlbum && nextIsSameAlbum && _queue.length > 1) {
-          mode = ReplayGainMode.album;
-        }
-      }
-    }
 
     if (media.trackGain == null &&
         media.albumGain == null &&
