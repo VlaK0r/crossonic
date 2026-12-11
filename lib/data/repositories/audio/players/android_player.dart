@@ -138,7 +138,7 @@ class AudioPlayerAndroid extends AudioPlayer {
       if (next != null)
         "next": await _songToMap(
           next,
-          replayGain: this.nextReplayGain,
+          replayGain: nextReplayGain,
         ),
     });
     positionDiscontinuity.add(pos);
@@ -185,7 +185,7 @@ class AudioPlayerAndroid extends AudioPlayer {
     final activeSongId = songId ?? currentSong.value?.id;
     await _methodChannel.invokeMethod("applyReplayGain", {
       "replayGain": replayGain,
-      if (activeSongId != null) "songId": activeSongId,
+      "songId": ?activeSongId,
     });
   }
 
