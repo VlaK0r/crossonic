@@ -188,8 +188,16 @@ class AudioPlayerMediaKit extends AudioPlayer {
     Song current, {
     required Song? next,
     Duration pos = Duration.zero,
+    double? currentReplayGain,
+    double? nextReplayGain,
   }) async {
-    await super.setCurrent(current, next: next, pos: pos);
+    await super.setCurrent(
+      current,
+      next: next,
+      pos: pos,
+      currentReplayGain: currentReplayGain,
+      nextReplayGain: nextReplayGain,
+    );
     final shouldPlay = eventStream.value == AudioPlayerEvent.playing;
     eventStream.add(AudioPlayerEvent.loading);
     final currentUrl = constructStreamUri(current, pos: !canSeek ? pos : null);
@@ -212,10 +220,9 @@ class AudioPlayerMediaKit extends AudioPlayer {
   Timer? _nextDebounce;
 
   @override
-  Future<void> setNext(Song? next) async {
+  Future<void> setNext(Song? next, {double? replayGain}) async {
     _nextDebounce?.cancel();
     _nextDebounce = Timer(const Duration(milliseconds: 100), () async {
-      await super.setNext(next);
       if (_player!.state.playlist.index <
           _player!.state.playlist.medias.length - 1) {
         try {
@@ -229,7 +236,7 @@ class AudioPlayerMediaKit extends AudioPlayer {
         await _player!.add(Media(url.toString()));
       }
     });
-    await super.setNext(next);
+    await super.setNext(next, replayGain: replayGain);
   }
 
   Timer? _pauseFadeTimer;
@@ -290,7 +297,10 @@ class AudioPlayerMediaKit extends AudioPlayer {
   }
 
   @override
-  Future<void> applyReplayGain(double replayGain) async {
+  Future<void> applyReplayGain(
+    double replayGain, {
+    String? songId,
+  }) async {
     _replayGain = replayGain;
     await _applyVolume();
   }

@@ -65,7 +65,10 @@ class SonosPlayer extends AudioPlayer {
   bool get supportsFilePlayback => false;
 
   @override
-  Future<void> applyReplayGain(double replayGain) async {
+  Future<void> applyReplayGain(
+    double replayGain, {
+    String? songId,
+  }) async {
     // already handled by sonos:
     // https://en.community.sonos.com/controllers-and-music-services-229131/volume-normalisation-on-sonos-6849732
   }
@@ -129,8 +132,16 @@ class SonosPlayer extends AudioPlayer {
     Song current, {
     required Song? next,
     Duration pos = Duration.zero,
+    double? currentReplayGain,
+    double? nextReplayGain,
   }) async {
-    super.setCurrent(current, next: next, pos: pos);
+    await super.setCurrent(
+      current,
+      next: next,
+      pos: pos,
+      currentReplayGain: currentReplayGain,
+      nextReplayGain: nextReplayGain,
+    );
 
     _setNextFailed = false;
 
@@ -199,9 +210,9 @@ class SonosPlayer extends AudioPlayer {
   }
 
   @override
-  Future<void> setNext(Song? next) async {
+  Future<void> setNext(Song? next, {double? replayGain}) async {
     bool nextWasNull = nextSong.value == null;
-    super.setNext(next);
+    await super.setNext(next, replayGain: replayGain);
 
     _setNextFailed = true;
 

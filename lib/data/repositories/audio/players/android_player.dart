@@ -25,6 +25,9 @@ class AudioPlayerAndroid extends AudioPlayer {
   @override
   bool get supportsFilePlayback => true;
 
+  @override
+  bool get appliesReplayGainPerTrack => true;
+
   AudioPlayerAndroid({
     required this._methodChannel,
     required CoverRepository coverRepository,
@@ -115,22 +118,41 @@ class AudioPlayerAndroid extends AudioPlayer {
     Song current, {
     required Song? next,
     Duration pos = Duration.zero,
+    double? currentReplayGain,
+    double? nextReplayGain,
   }) async {
-    super.setCurrent(current, next: next, pos: pos);
+    await super.setCurrent(
+      current,
+      next: next,
+      pos: pos,
+      currentReplayGain: currentReplayGain,
+      nextReplayGain: nextReplayGain,
+    );
     eventStream.add(AudioPlayerEvent.loading);
     await _methodChannel.invokeMethod("setCurrent", {
-      "current": await _songToMap(current),
+      "current": await _songToMap(
+        current,
+        replayGain: this.currentReplayGain,
+      ),
       if (pos > Duration.zero) "pos": pos.inMilliseconds,
-      if (next != null) "next": await _songToMap(next),
+      if (next != null)
+        "next": await _songToMap(
+          next,
+          replayGain: this.nextReplayGain,
+        ),
     });
     positionDiscontinuity.add(pos);
   }
 
   @override
-  Future<void> setNext(Song? next) async {
-    super.setNext(next);
+  Future<void> setNext(Song? next, {double? replayGain}) async {
+    await super.setNext(next, replayGain: replayGain);
     await _methodChannel.invokeMethod("setNext", {
-      if (next != null) "next": await _songToMap(next),
+      if (next != null)
+        "next": await _songToMap(
+          next,
+          replayGain: nextReplayGain,
+        ),
     });
   }
 
@@ -156,9 +178,14 @@ class AudioPlayerAndroid extends AudioPlayer {
   }
 
   @override
-  Future<void> applyReplayGain(double replayGain) async {
+  Future<void> applyReplayGain(
+    double replayGain, {
+    String? songId,
+  }) async {
+    final activeSongId = songId ?? currentSong.value?.id;
     await _methodChannel.invokeMethod("applyReplayGain", {
       "replayGain": replayGain,
+      "songId": ?activeSongId,
     });
   }
 
@@ -176,7 +203,10 @@ class AudioPlayerAndroid extends AudioPlayer {
     await super.dispose();
   }
 
-  Future<Map<String, dynamic>?> _songToMap(Song? s) async {
+  Future<Map<String, dynamic>?> _songToMap(
+    Song? s, {
+    required double replayGain,
+  }) async {
     if (s == null) return null;
     final coverKey = CoverRepository.getKey(s.coverId, 512);
     final coverFile = await _coverRepo.getFileFromCache(coverKey);
@@ -201,6 +231,7 @@ class AudioPlayerAndroid extends AudioPlayer {
       browsable: false,
       playable: true,
       title: s.title,
+      replayGain: replayGain,
       album: s.album?.name,
       artist: s.displayArtist,
       discNumber: s.discNr,

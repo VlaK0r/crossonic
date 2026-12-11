@@ -17,6 +17,7 @@ class AndroidMediaItem {
 
   final String? uri;
   final String? title;
+  final double? replayGain;
   final String? album;
   final String? artist;
   final int? discNumber;
@@ -36,6 +37,7 @@ class AndroidMediaItem {
     required this.playable,
     this.uri,
     this.title,
+    this.replayGain,
     this.album,
     this.artist,
     this.discNumber,
@@ -57,6 +59,7 @@ class AndroidMediaItem {
       "playable": playable,
       if (uri != null) "uri": uri,
       if (title != null) "title": title,
+      if (replayGain != null) "replayGain": replayGain,
       if (album != null) "album": album,
       if (artist != null) "artist": artist,
       if (discNumber != null) "discNumber": discNumber,

@@ -8,7 +8,6 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:crossonic/data/repositories/audio/casting/device.dart';
 import 'package:crossonic/data/repositories/audio/casting/device_manager.dart';
@@ -20,6 +19,7 @@ import 'package:crossonic/data/repositories/auth/auth_repository.dart';
 import 'package:crossonic/data/repositories/logger/log.dart';
 import 'package:crossonic/data/repositories/prefetch/queue_prefetcher.dart';
 import 'package:crossonic/data/repositories/settings/replay_gain.dart';
+import 'package:crossonic/data/repositories/settings/replay_gain_calculator.dart';
 import 'package:crossonic/data/repositories/settings/settings_repository.dart';
 import 'package:crossonic/data/repositories/settings/transcoding.dart';
 import 'package:crossonic/data/repositories/subsonic/models/song.dart';
@@ -54,6 +54,7 @@ class PlaybackManager {
   final QueuePrefetcher _prefetcher;
 
   Future<void> _authChangeFuture = Future<void>.value();
+  int _replayGainGeneration = 0;
 
   PlaybackManager({
     required QueueManager queueManager,
@@ -113,7 +114,6 @@ class PlaybackManager {
     });
 
     _queue.current.listen((current) {
-      _applyReplayGain();
       _integration.updateMedia(
         current,
         current != null
@@ -284,22 +284,61 @@ class PlaybackManager {
   Future<void> _onCurrentOrNextChanged(
     ({Song? current, Song? next, bool currentChanged, bool fromAdvance}) event,
   ) async {
-    if (event.current == null) {
+    final current = event.current;
+    if (current == null) {
       Log.trace("current song changed to null, calling stop...");
+      ++_replayGainGeneration;
       await _player.stop();
       return;
     }
     if (event.currentChanged) {
       Log.trace(
-        "current song changed: ${event.current?.id}, from advance: ${event.fromAdvance}",
+        "current song changed: ${current.id}, from advance: ${event.fromAdvance}",
       );
     }
 
+    final generation = ++_replayGainGeneration;
+    final next = event.next;
+    final previous = event.currentChanged
+        ? await _queue.getPreviousSong()
+        : null;
+    final following = next == null
+        ? null
+        : await _queue.getSongAfterNext();
+
+    final currentGain = event.currentChanged
+        ? _calculateReplayGain(current, previous: previous, next: next)
+        : 1.0;
+    final nextGain = next == null
+        ? 1.0
+        : _calculateReplayGain(next, previous: current, next: following);
+
+    final latest = _queue.currentAndNext.value;
+    if (generation != _replayGainGeneration ||
+        latest.current?.id != current.id ||
+        latest.next?.id != next?.id) {
+      return;
+    }
+
+    // Android applies the preloaded gain in its native transition callback.
+    // Reapply after an advance as well: it corrects a transition that raced a
+    // ReplayGain settings change while the next item was being prepared.
+    if (event.currentChanged &&
+        (!_player.appliesReplayGainPerTrack || event.fromAdvance)) {
+      await _player.applyReplayGain(currentGain);
+      if (generation != _replayGainGeneration) return;
+    }
+
     if (event.currentChanged && !event.fromAdvance) {
-      await _player.setCurrent(event.current!, next: event.next);
+      await _player.setCurrent(
+        current,
+        next: next,
+        currentReplayGain: currentGain,
+        nextReplayGain: nextGain,
+      );
     } else {
-      Log.trace("next song changed: ${event.next?.id}");
-      await _player.setNext(event.next);
+      Log.trace("next song changed: ${next?.id}");
+      await _player.setNext(next, replayGain: nextGain);
     }
   }
 
@@ -348,57 +387,76 @@ class PlaybackManager {
     await _configurePlayerServerURL();
   }
 
+  double _calculateReplayGain(
+    Song media, {
+    Song? previous,
+    Song? next,
+  }) {
+    final settings = _settings.replayGain;
+    final mode = settings.mode;
+    if (mode == ReplayGainMode.disabled) return 1;
+
+    if (media.trackGain == null &&
+        media.albumGain == null &&
+        settings.preferServerFallbackGain) {
+      Log.warn(
+        "using fallback gain because ${media.id} has no replay gain metadata",
+      );
+    }
+
+    final volume = ReplayGainCalculator.multiplier(
+      mode: mode,
+      fallbackGain: settings.fallbackGain,
+      preferServerFallbackGain: settings.preferServerFallbackGain,
+      albumId: media.album?.id,
+      previousAlbumId: previous?.album?.id,
+      nextAlbumId: next?.album?.id,
+      trackGain: media.trackGain,
+      albumGain: media.albumGain,
+      serverFallbackGain: media.fallbackGain,
+      queueLength: _queue.length,
+    );
+    Log.debug("replay gain of ${media.id}: multiplier $volume");
+    return volume;
+  }
+
   Future<void> _applyReplayGain() async {
-    ReplayGainMode mode = _settings.replayGain.mode;
-    final media = _queue.current.value;
-    if (mode == ReplayGainMode.disabled || media == null) {
+    final generation = ++_replayGainGeneration;
+    final current = _queue.current.value;
+    if (current == null) {
       await _player.applyReplayGain(1);
       return;
     }
 
-    Log.trace("applying replay gain, mode: ${mode.name}");
+    final pair = _queue.currentAndNext.value;
+    final previous = await _queue.getPreviousSong();
+    final following = pair.next == null
+        ? null
+        : await _queue.getSongAfterNext();
 
-    double gain = _settings.replayGain.fallbackGain;
+    final currentGain = _calculateReplayGain(
+      current,
+      previous: previous,
+      next: pair.next,
+    );
+    final nextGain = pair.next == null
+        ? 1.0
+        : _calculateReplayGain(
+            pair.next!,
+            previous: current,
+            next: following,
+          );
 
-    if (mode == ReplayGainMode.auto) {
-      mode = ReplayGainMode.track;
-
-      if (media.album != null) {
-        bool previousIsSameAlbum = true;
-        if (_queue.currentIndex > 0) {
-          final previous = (await _queue.getRegularSongs(
-            limit: 1,
-            offset: _queue.currentIndex - 1,
-          )).first;
-          previousIsSameAlbum = previous.album?.id == media.album!.id;
-        }
-
-        final next = _queue.currentAndNext.value.next;
-        bool nextIsSameAlbum =
-            next == null || next.album?.id == media.album!.id;
-
-        if (previousIsSameAlbum && nextIsSameAlbum && _queue.length > 1) {
-          mode = ReplayGainMode.album;
-        }
-      }
+    final latest = _queue.currentAndNext.value;
+    if (generation != _replayGainGeneration ||
+        latest.current?.id != current.id ||
+        latest.next?.id != pair.next?.id) {
+      return;
     }
 
-    if (media.trackGain != null &&
-        (mode == ReplayGainMode.track || media.albumGain == null)) {
-      gain = media.trackGain!;
-    } else if (media.albumGain != null) {
-      gain = media.albumGain!;
-    } else if (_settings.replayGain.preferServerFallbackGain) {
-      gain = media.fallbackGain ?? gain;
-      Log.warn(
-        "using fallback gain because ${_queue.current.value?.id} has no replay gain metadata",
-      );
-    }
-
-    double volume = pow(10, gain / 20) as double;
-    Log.debug("replay gain of current song: $gain dB -> $volume");
-
-    await _player.applyReplayGain(volume);
+    await _player.applyReplayGain(currentGain);
+    if (generation != _replayGainGeneration) return;
+    await _player.setNext(pair.next, replayGain: nextGain);
   }
 
   static const Duration _prefetchBufferThreshold = Duration(seconds: 3);

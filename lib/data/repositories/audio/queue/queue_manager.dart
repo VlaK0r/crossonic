@@ -1128,6 +1128,42 @@ class QueueManager extends ChangeNotifier {
         .get();
   }
 
+  /// Returns the regular-queue item immediately before the current item.
+  /// A current item at the beginning of a queue has no previous album
+  /// neighbor, matching the ReplayGain Auto boundary behavior.
+  Future<Song?> getPreviousSong() async {
+    if (_currentIndex <= 0) return null;
+    return _getSongAt(_currentIndex - 1);
+  }
+
+  /// Returns the item after the current next item. This is used to calculate
+  /// ReplayGain Auto for the preloaded next item before it becomes current.
+  Future<Song?> getSongAfterNext() async {
+    if (_prioLength > 1) {
+      final song = await (_db.select(_db.priorityQueueSongTable).join([
+        innerJoin(
+          _db.songTable,
+          _db.priorityQueueSongTable.songId.equalsExp(_db.songTable.id),
+        ),
+      ])..where(_db.priorityQueueSongTable.index.equals(1)))
+          .map((row) => row.readTable(_db.songTable))
+          .getSingleOrNull();
+      return song == null ? null : _songRepo.songFromDBModel(song);
+    }
+
+    if (_prioLength == 1) {
+      return _getSongAt(_nextIndex);
+    }
+
+    if (_regularLength == 0) return null;
+    var followingIndex = _nextIndex + 1;
+    if (followingIndex >= _regularLength) {
+      if (!looping.value) return null;
+      followingIndex %= _regularLength;
+    }
+    return _getSongAt(followingIndex);
+  }
+
   Future<void> goTo(int index) async {
     if (index < 0 || index >= _regularLength) {
       throw IndexError.withLength(
