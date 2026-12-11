@@ -151,7 +151,7 @@ class AudioPlayerAndroid extends AudioPlayer {
       if (next != null)
         "next": await _songToMap(
           next,
-          replayGain: this.nextReplayGain,
+          replayGain: nextReplayGain,
         ),
     });
   }
