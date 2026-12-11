@@ -3,8 +3,6 @@ import 'package:crossonic/data/repositories/settings/replay_gain_calculator.dart
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const calculator = ReplayGainCalculator._;
-
   double calculate({
     ReplayGainMode mode = ReplayGainMode.track,
     double fallbackGain = -8,
