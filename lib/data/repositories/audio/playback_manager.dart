@@ -78,9 +78,11 @@ class PlaybackManager {
     _auth.addListener(_onAuthChanged);
     _onAuthChanged();
 
+    // The local player needs its server URLs and playback capabilities before
+    // setCurrent/setNext can safely run. Keep queue changes behind auth setup.
     _queue.currentAndNext
         .asyncMap((event) async {
-          await _authChangeFuture;
+          await _waitForAuthInitialization();
           await _onCurrentOrNextChanged(event);
         })
         .listen((_) {});
@@ -305,6 +307,14 @@ class PlaybackManager {
 
   void _onAuthChanged() {
     _authChangeFuture = _authChangeFuture.then((_) => _handleAuthChanged());
+  }
+
+  Future<void> _waitForAuthInitialization() async {
+    while (true) {
+      final pendingAuthChange = _authChangeFuture;
+      await pendingAuthChange;
+      if (identical(pendingAuthChange, _authChangeFuture)) return;
+    }
   }
 
   Future<void> _handleAuthChanged() async {
