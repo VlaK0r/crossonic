@@ -223,7 +223,6 @@ class AudioPlayerMediaKit extends AudioPlayer {
   Future<void> setNext(Song? next, {double? replayGain}) async {
     _nextDebounce?.cancel();
     _nextDebounce = Timer(const Duration(milliseconds: 100), () async {
-      await super.setNext(next, replayGain: replayGain);
       if (_player!.state.playlist.index <
           _player!.state.playlist.medias.length - 1) {
         try {
