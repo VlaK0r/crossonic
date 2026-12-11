@@ -19,6 +19,7 @@ class SMTCIntegration implements MediaIntegration {
   bool _initializing = false;
   late final smtc.SMTCWindows _smtc;
 
+  // Keep the latest updates received while the native SMTC object starts up.
   Song? _pendingSong;
   Uri? _pendingCoverArt;
   bool _hasPendingMediaUpdate = false;
@@ -60,6 +61,8 @@ class SMTCIntegration implements MediaIntegration {
 
       _initialized = true;
 
+      // PlaybackManager can emit these updates before native initialization
+      // finishes. Apply the latest values now that _smtc is ready.
       if (_hasPendingMediaUpdate) {
         updateMedia(_pendingSong, _pendingCoverArt);
         _hasPendingMediaUpdate = false;
