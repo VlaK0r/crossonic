@@ -52,6 +52,8 @@ class PlayerManager {
 
   bool get supportsFilePlayback => _player.supportsFilePlayback;
 
+  bool get appliesReplayGainPerTrack => _player.appliesReplayGainPerTrack;
+
   bool get playingLocalFile => _player.playingLocalFile;
 
   double _volume = 1;
@@ -170,17 +172,25 @@ class PlayerManager {
     Song current, {
     required Song? next,
     Duration pos = Duration.zero,
+    double? currentReplayGain,
+    double? nextReplayGain,
   }) async {
     _playbackStatus.add(PlaybackStatus.loading);
-    await _player.setCurrent(current, next: next, pos: pos);
+    await _player.setCurrent(
+      current,
+      next: next,
+      pos: pos,
+      currentReplayGain: currentReplayGain,
+      nextReplayGain: nextReplayGain,
+    );
     if (_playOnNextMediaChange) {
       _playOnNextMediaChange = false;
       await _player.play();
     }
   }
 
-  Future<void> setNext(Song? next) async {
-    await _player.setNext(next);
+  Future<void> setNext(Song? next, {double? replayGain}) async {
+    await _player.setNext(next, replayGain: replayGain);
   }
 
   Future<void> play() async {
@@ -293,7 +303,11 @@ class PlayerManager {
   }
 
   Future<void> applyReplayGain(double gain) async {
-    await _player.applyReplayGain(gain);
+    _player.rememberCurrentReplayGain(gain);
+    await _player.applyReplayGain(
+      gain,
+      songId: _player.currentSong.value?.id,
+    );
   }
 
   Future<void> _updatePlayerVolume() async {
