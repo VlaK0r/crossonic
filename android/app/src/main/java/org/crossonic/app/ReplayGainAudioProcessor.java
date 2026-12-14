@@ -59,16 +59,16 @@ public final class ReplayGainAudioProcessor extends BaseAudioProcessor {
     }
 
     @Override
-    protected AudioFormat onConfigure(AudioFormat inputAudioFormat) {
+    protected AudioProcessor.AudioFormat onConfigure(AudioProcessor.AudioFormat inputAudioFormat) {
         // DefaultAudioSink converts decoded PCM to signed 16-bit PCM before this processor.
         // Leave any unexpected format untouched rather than failing playback.
         return inputAudioFormat.encoding == C.ENCODING_PCM_16BIT
                 ? inputAudioFormat
-                : AudioFormat.NOT_SET;
+                : AudioProcessor.AudioFormat.NOT_SET;
     }
 
     @Override
-    protected void onFlush(StreamMetadata streamMetadata) {
+    protected void onFlush(AudioProcessor.StreamMetadata streamMetadata) {
         double nextReplayGain = 1.0;
         String mediaId = "unknown";
 
