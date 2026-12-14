@@ -92,7 +92,7 @@ flutter {
 }
 
 dependencies {
-    def media3_version = "1.10.1"
+    def media3_version = "1.11.1"
 
     implementation "androidx.media3:media3-exoplayer:$media3_version"
     implementation "androidx.media3:media3-session:$media3_version"
