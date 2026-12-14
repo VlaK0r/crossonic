@@ -123,6 +123,7 @@ public class CrossonicPlayer implements Player {
 
     private Player buildAndroidPlayer(Context context) {
         final AudioSink audioSink = new DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(false)
                 .setAudioProcessors(new AudioProcessor[]{replayGainProcessor})
                 .build();
 
@@ -431,11 +432,18 @@ public class CrossonicPlayer implements Player {
         }
         //noinspection DataFlowIssue
         replayGainProcessor.setReplayGain(((Number) call.argument("replayGain")).doubleValue());
+        notifyVolumeChanged();
         result.success(null);
     }
 
     private void updatePlayerVolume() {
         replayGainProcessor.setTargetVolume(targetVolume);
+        notifyVolumeChanged();
+    }
+
+    private void notifyVolumeChanged() {
+        final float volume = getVolume();
+        listeners.forEach(listener -> listener.onVolumeChanged(volume));
     }
 
     private void handleSeek(MethodCall call, MethodChannel.Result result) {
@@ -1244,6 +1252,11 @@ public class CrossonicPlayer implements Player {
         @Override
         public void onMediaItemTransition(
                 @Nullable MediaItem mediaItem, @MediaItemTransitionReason int reason) {
+            if (enabled) {
+                // The processor has already selected the next stream's gain; notify observers
+                // without changing the gain here or delaying the first audio buffer.
+                notifyVolumeChanged();
+            }
             // ReplayGain is selected by ReplayGainAudioProcessor.onFlush from the new stream's
             // timeline metadata, before its first PCM buffer is queued.
             if (reason == MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == MEDIA_ITEM_TRANSITION_REASON_SEEK) {
@@ -1419,8 +1432,9 @@ public class CrossonicPlayer implements Player {
 
         @Override
         public void onVolumeChanged(float volume) {
-            // TODO notify flutter
-            listeners.forEach(listener -> listener.onVolumeChanged(volume));
+            // The processor applies the app volume and ReplayGain before the sink's volume stage.
+            float effectiveVolume = enabled ? volume * replayGainProcessor.getOutputGain() : volume;
+            listeners.forEach(listener -> listener.onVolumeChanged(effectiveVolume));
         }
 
         @Override
