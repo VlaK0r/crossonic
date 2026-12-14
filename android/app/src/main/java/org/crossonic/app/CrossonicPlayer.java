@@ -151,8 +151,8 @@ public class CrossonicPlayer implements Player {
         final ExoPlayer player = builder.build();
         player.addAnalyticsListener(new EventLogger());
         CLog.info("CrossonicPlayer.AudioOffload",
-                "Experimental audio offload enabled on Android API " + Build.VERSION.SDK_INT
-                        + "; gapless support is not required for this test build", null);
+                "Experimental audio offload preferred; gapless playback remains required (Android API "
+                        + Build.VERSION.SDK_INT + ")", null);
         player.addAudioOffloadListener(new ExoPlayer.AudioOffloadListener() {
             @Override
             public void onOffloadedPlayback(boolean isOffloadedPlayback) {
@@ -171,11 +171,11 @@ public class CrossonicPlayer implements Player {
         player.setTrackSelectionParameters(
                 player.getTrackSelectionParameters().buildUpon().
                         setAudioOffloadPreferences(new TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                                // Experimental test build only. On Android versions below API 33,
-                                // Media3 cannot provide gapless offload, so this permits offload
-                                // while accepting that track transitions may contain a short gap.
+                                // Prefer offload only when it can preserve gapless playback.
+                                // If the device/format cannot do both, Media3 must use regular
+                                // playback rather than sacrificing gapless transitions.
                                 .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
-                                .setIsGaplessSupportRequired(false)
+                                .setIsGaplessSupportRequired(true)
                                 .build())
                         // disable all track types except for audio and default/unknown tracks
                         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
