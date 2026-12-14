@@ -19,6 +19,7 @@ import android.view.TextureView;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
 import androidx.media3.common.*;
+import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.common.util.Size;
@@ -29,6 +30,8 @@ import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.Renderer;
 import androidx.media3.exoplayer.RenderersFactory;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
@@ -51,6 +54,7 @@ import static androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER;
 @OptIn(markerClass = UnstableApi.class)
 public class CrossonicPlayer implements Player {
     private final Player androidPlayer;
+    private final ReplayGainAudioProcessor replayGainProcessor;
     private final SharedPreferences playerPreferences;
     private final ChangePlayer player;
     private long positionOffsetMs = 0;
@@ -64,7 +68,6 @@ public class CrossonicPlayer implements Player {
     private boolean enabled = true;
 
     private double targetVolume = 1;
-    private double replayGain = 1;
 
     private final Set<Listener> listeners = new HashSet<>();
 
@@ -72,6 +75,7 @@ public class CrossonicPlayer implements Player {
         playerPreferences = context.getApplicationContext().getSharedPreferences(
                 "crossonic_player_settings", Context.MODE_PRIVATE);
         treatStopAsPause = playerPreferences.getBoolean("treat_stop_as_pause", false);
+        replayGainProcessor = new ReplayGainAudioProcessor();
         androidPlayer = buildAndroidPlayer(context);
         final FlutterPlayer flutterPlayer = buildFlutterPlayer(context);
         player = new ChangePlayer(androidPlayer, flutterPlayer);
@@ -118,11 +122,15 @@ public class CrossonicPlayer implements Player {
     }
 
     private Player buildAndroidPlayer(Context context) {
+        final AudioSink audioSink = new DefaultAudioSink.Builder(context)
+                .setAudioProcessors(new AudioProcessor[]{replayGainProcessor})
+                .build();
+
         // only enable audio renderers to allow unused renderers to be removed by code shrinking
         RenderersFactory audioOnlyRenderersFactory =
                 (handler, videoListener, audioListener, textOutput, metadataOutput) ->
                         new Renderer[]{
-                                new MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, audioListener)
+                                new MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, audioListener, audioSink)
                         };
 
         final HttpDataSource.Factory httpDataSourceFactory = new DefaultHttpDataSource.Factory()
@@ -422,13 +430,12 @@ public class CrossonicPlayer implements Player {
             }
         }
         //noinspection DataFlowIssue
-        replayGain = ((Number) call.argument("replayGain")).doubleValue();
-        updatePlayerVolume();
+        replayGainProcessor.setReplayGain(((Number) call.argument("replayGain")).doubleValue());
         result.success(null);
     }
 
     private void updatePlayerVolume() {
-        androidPlayer.setVolume(Math.min(1, Math.max(0, (float) (targetVolume * replayGain))));
+        replayGainProcessor.setTargetVolume(targetVolume);
     }
 
     private void handleSeek(MethodCall call, MethodChannel.Result result) {
@@ -1084,7 +1091,8 @@ public class CrossonicPlayer implements Player {
 
     @Override
     public float getVolume() {
-        return player.getVolume();
+        float playerVolume = player.getVolume();
+        return enabled ? playerVolume * replayGainProcessor.getOutputGain() : playerVolume;
     }
 
     @Override
@@ -1236,22 +1244,8 @@ public class CrossonicPlayer implements Player {
         @Override
         public void onMediaItemTransition(
                 @Nullable MediaItem mediaItem, @MediaItemTransitionReason int reason) {
-            if (enabled) {
-                double nextReplayGain = 1.0;
-                if (mediaItem != null
-                        && mediaItem.mediaMetadata.extras != null
-                        && mediaItem.mediaMetadata.extras.containsKey(Mappings.EXTRA_REPLAY_GAIN)) {
-                    nextReplayGain = mediaItem.mediaMetadata.extras.getDouble(Mappings.EXTRA_REPLAY_GAIN);
-                }
-                // Apply the gain synchronously on the ExoPlayer transition callback.
-                // The next item's gain was attached while it was preloaded, so this
-                // does not wait for the Flutter queue/MethodChannel round trip.
-                replayGain = nextReplayGain;
-                updatePlayerVolume();
-                CLog.debug("CrossonicPlayer.PlayerListener.onMediaItemTransition",
-                        "Applied per-track ReplayGain " + replayGain + " for "
-                                + (mediaItem == null ? "no media item" : mediaItem.mediaId), null);
-            }
+            // ReplayGain is selected by ReplayGainAudioProcessor.onFlush from the new stream's
+            // timeline metadata, before its first PCM buffer is queued.
             if (reason == MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == MEDIA_ITEM_TRANSITION_REASON_SEEK) {
                 positionOffsetMs = 0;
                 FlutterIntegration.sendEvent("advance", null);
