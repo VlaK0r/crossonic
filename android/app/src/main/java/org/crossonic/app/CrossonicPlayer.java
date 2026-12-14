@@ -11,6 +11,7 @@ package org.crossonic.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Looper;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -149,14 +150,32 @@ public class CrossonicPlayer implements Player {
 
         final ExoPlayer player = builder.build();
         player.addAnalyticsListener(new EventLogger());
+        CLog.info("CrossonicPlayer.AudioOffload",
+                "Experimental audio offload enabled on Android API " + Build.VERSION.SDK_INT
+                        + "; gapless support is not required for this test build", null);
+        player.addAudioOffloadListener(new ExoPlayer.AudioOffloadListener() {
+            @Override
+            public void onOffloadedPlayback(boolean isOffloadedPlayback) {
+                CLog.info("CrossonicPlayer.AudioOffload",
+                        "Offloaded playback active: " + isOffloadedPlayback, null);
+            }
+
+            @Override
+            public void onSleepingForOffloadChanged(boolean isSleepingForOffload) {
+                CLog.info("CrossonicPlayer.AudioOffload",
+                        "Player sleeping for offload: " + isSleepingForOffload, null);
+            }
+        });
 
         player.setPlayWhenReady(false);
         player.setTrackSelectionParameters(
                 player.getTrackSelectionParameters().buildUpon().
                         setAudioOffloadPreferences(new TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                                // enabling this causes transition bugs and infinite loading when transcoding is enabled
-                                .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED)
-                                .setIsGaplessSupportRequired(true)
+                                // Experimental test build only. On Android versions below API 33,
+                                // Media3 cannot provide gapless offload, so this permits offload
+                                // while accepting that track transitions may contain a short gap.
+                                .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
+                                .setIsGaplessSupportRequired(false)
                                 .build())
                         // disable all track types except for audio and default/unknown tracks
                         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
